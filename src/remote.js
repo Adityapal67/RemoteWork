@@ -1,0 +1,67 @@
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+
+const stateDir = process.env.AGENTBRIDGE_STATE_DIR || join(homedir(), '.agentbridge');
+const port = Number(process.env.AGENTBRIDGE_PORT || 4317);
+const bundled = resolve('.tools/cloudflared');
+const cloudflared = existsSync(bundled) ? bundled : 'cloudflared';
+const tunnel = spawn(cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], {
+  stdio: ['ignore', 'pipe', 'pipe']
+});
+
+let server;
+let started = false;
+let logBuffer = '';
+const timeout = setTimeout(() => {
+  if (!started) {
+    console.error('Cloudflare did not provide a tunnel URL within 45 seconds.');
+    tunnel.kill('SIGTERM');
+    process.exitCode = 1;
+  }
+}, 45000);
+
+function onOutput(chunk) {
+  logBuffer = (logBuffer + chunk.toString()).slice(-5000);
+  if (started) return;
+  const match = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(logBuffer);
+  if (!match) return;
+  started = true;
+  clearTimeout(timeout);
+  const publicUrl = match[0];
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  const configPath = join(stateDir, 'config.json');
+  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+  config.publicUrl = publicUrl;
+  writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+  console.log(`Phone address: ${publicUrl}`);
+  console.log('Keep this terminal open. Open the address on your phone and pair it using a code from the laptop dashboard.');
+  server = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], {
+    stdio: 'inherit', env: { ...process.env, AGENTBRIDGE_PUBLIC_URL: publicUrl, AGENTBRIDGE_PORT: String(port) }
+  });
+  server.on('exit', code => {
+    tunnel.kill('SIGTERM');
+    process.exitCode = code || 0;
+  });
+}
+
+tunnel.stdout.on('data', onOutput);
+tunnel.stderr.on('data', onOutput);
+tunnel.on('error', error => {
+  clearTimeout(timeout);
+  console.error(`Cannot start cloudflared: ${error.message}`);
+  process.exitCode = 1;
+});
+tunnel.on('exit', code => {
+  clearTimeout(timeout);
+  if (!started) console.error(`Cloudflare tunnel exited before connection (${code}).`);
+  if (server && !server.killed) server.kill('SIGTERM');
+  if (code && !process.exitCode) process.exitCode = code;
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
+  server?.kill('SIGTERM');
+  tunnel.kill('SIGTERM');
+  setTimeout(() => process.exit(), 2000).unref();
+});
