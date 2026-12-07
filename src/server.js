@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import readline from 'node:readline';
@@ -54,12 +54,24 @@ const callbacks = {
   }
 };
 const hash = value => createHash('sha256').update(value).digest('hex');
+function readJsonFile(path, fallback) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; }
+}
+function parseHttpUrl(value) {
+  if (!value || /[\r\n]/.test(value)) return '';
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? value.replace(/\/$/, '') : '';
+  } catch { return ''; }
+}
 const configPath=join(dir,'config.json');
-const config=existsSync(configPath)?JSON.parse(readFileSync(configPath,'utf8')):{};
+const config=existsSync(configPath)?readJsonFile(configPath, {}):{};
 const notificationTopic = process.env.AGENTBRIDGE_NTFY_TOPIC || config.ntfyTopic || '';
 let lastTestNotificationAt=0;
-const savedPublicUrl=config.publicUrl||'';
-const publicUrl=process.env.AGENTBRIDGE_PUBLIC_URL || (/(?:^|\.)trycloudflare\.com$/i.test(new URL(savedPublicUrl||'http://localhost').hostname)?'':savedPublicUrl);
+let pairFailures=[];
+const savedPublicUrl=parseHttpUrl(config.publicUrl||'');
+const envPublicUrl=parseHttpUrl(process.env.AGENTBRIDGE_PUBLIC_URL||'');
+const publicUrl=envPublicUrl || (/(?:^|\.)trycloudflare\.com$/i.test(savedPublicUrl ? new URL(savedPublicUrl).hostname : '') ? '' : savedPublicUrl);
 const cliTerminal = { name: process.env.AGENTBRIDGE_TMUX_SESSION || 'agentbridge-codex', lastPrompt: false, lastSession: '', sending: false, nextNotifyAt: 0 };
 const cliMetaPath = join(dir, 'cli.json');
 const cliLabels = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', gemini: 'Gemini CLI', aider: 'Aider', crush: 'Crush', goose: 'Goose' };
@@ -173,6 +185,11 @@ function event(sid, kind, detail) {
   broadcast('change',{kind,session_id:sid},Number(result.lastInsertRowid));
 }
 function state(sid, value, detail) {
+  const current = db.prepare('SELECT state FROM sessions WHERE id=?').get(sid)?.state;
+  if (value === 'disconnected' && current === 'failed') {
+    db.prepare('UPDATE sessions SET heartbeat=NULL WHERE id=?').run(sid);
+    return;
+  }
   if (value === 'disconnected') db.prepare('UPDATE sessions SET state=?,heartbeat=NULL WHERE id=?').run(value,sid);
   else db.prepare('UPDATE sessions SET state=? WHERE id=?').run(value,sid);
   event(sid,'state',detail);
@@ -255,13 +272,19 @@ class Codex {
   }
 }
 function respond(res,code,data){res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
-async function readBody(req){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16384)throw Error('Body too large')}return JSON.parse(raw)}
+async function readBody(req){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16384)throw Error('Body too large')}if(!raw)throw Error('JSON body required');return JSON.parse(raw)}
 const html=readFileSync(new URL('./ui.html',import.meta.url),'utf8');
 const authCookie = req => /(?:^|; )agentbridge=([a-f0-9]+)/.exec(req.headers.cookie||'')?.[1];
-const isLoopback = req => ['127.0.0.1','::1'].includes(req.socket.remoteAddress);
+const isLoopback = req => ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 const localAccess = req => isLoopback(req) && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host||'');
+function bearerMatches(header) {
+  if (!header?.startsWith('Bearer ')) return false;
+  const given = Buffer.from(hash(header.slice(7)), 'hex');
+  const expected = Buffer.from(hash(token), 'hex');
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
 function authenticated(req) {
-  if(req.headers.authorization===`Bearer ${token}` && localAccess(req)) return true;
+  if(bearerMatches(req.headers.authorization) && localAccess(req)) return true;
   const secret=authCookie(req);
   if(!secret) return false;
   const digest=hash(secret);
@@ -316,10 +339,16 @@ const server=createServer(async(req,res)=>{
     if(!validOrigin(req))return respond(res,403,{error:'Invalid origin'});
     try {
       const input=await readBody(req);
+      const now=Date.now();
+      pairFailures=pairFailures.filter(time=>time>now-60000);
+      if(pairFailures.length>=8)return respond(res,429,{error:'Too many pairing attempts. Try again in a minute.'});
       const code=String(input.code||'');
       const key=hash(code);
       const row=db.prepare('SELECT expires FROM pairings WHERE code_hash=?').get(key);
-      if(!row || row.expires<Date.now())return respond(res,403,{error:'Invalid or expired code'});
+      if(!row || row.expires<now){
+        pairFailures.push(now);
+        return respond(res,403,{error:'Invalid or expired code'});
+      }
       db.prepare('DELETE FROM pairings WHERE code_hash=?').run(key);
       const secret=randomBytes(32).toString('hex');
       db.prepare('INSERT INTO devices(id,secret_hash,created) VALUES (?,?,?)').run(randomUUID(),hash(secret),stamp());
@@ -332,7 +361,7 @@ const server=createServer(async(req,res)=>{
   if(url.pathname==='/api/events'&&req.method==='GET')return openEventStream(req,res,url);
   try{
     if(url.pathname==='/api/pairing-code'&&req.method==='POST'){
-      if(!localAccess(req) || req.headers.authorization!==`Bearer ${token}`)return respond(res,403,{error:'Local token required'});
+      if(!localAccess(req) || !bearerMatches(req.headers.authorization))return respond(res,403,{error:'Local token required'});
       const code=randomBytes(12).toString('hex');
       db.prepare('DELETE FROM pairings WHERE expires<?').run(Date.now());
       db.prepare('INSERT INTO pairings(code_hash,expires) VALUES (?,?)').run(hash(code),Date.now()+300000);
@@ -362,17 +391,19 @@ const server=createServer(async(req,res)=>{
       const input=await readBody(req),text=String(input.text||'');
       if(!text||text.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text))return respond(res,400,{error:'Enter up to 1,000 printable characters'});
       const {name}=await terminalTarget();
+      if(!name||name.startsWith('-'))return respond(res,409,{error:'No monitored agent CLI session is available'});
       try{await tmux(['send-keys','-t',name,'-l','--',text]);return respond(res,200,{sent:true})}catch{return respond(res,409,{error:'No monitored agent CLI session is available'})}
     }
     if((url.pathname==='/api/terminal/key'||url.pathname==='/api/codex-cli/key')&&req.method==='POST'){
       const input=await readBody(req),key=String(input.key||'');
       if(!['Enter','Escape','Tab','Space','Up','Down','Left','Right','PageUp','PageDown','Home','End','BSpace','y','n','1','2','3','4','5','6','7','8','9'].includes(key))return respond(res,400,{error:'Unsupported key'});
       const {name}=await terminalTarget();
+      if(!name||name.startsWith('-'))return respond(res,409,{error:'No monitored agent CLI session is available'});
       try{await tmux(['send-keys','-t',name,key]);return respond(res,200,{sent:true})}catch{return respond(res,409,{error:'No monitored agent CLI session is available'})}
     }
     const revoke=/^\/api\/devices\/([\da-f-]+)\/revoke$/.exec(url.pathname);
     if(revoke&&req.method==='POST'){
-      if(!localAccess(req) || req.headers.authorization!==`Bearer ${token}`)return respond(res,403,{error:'Local token required'});
+      if(!localAccess(req) || !bearerMatches(req.headers.authorization))return respond(res,403,{error:'Local token required'});
       db.prepare('UPDATE devices SET revoked=1 WHERE id=?').run(revoke[1]);
       return respond(res,200,{revoked:true});
     }
@@ -384,7 +415,9 @@ const server=createServer(async(req,res)=>{
       events:db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 80').all()});
     if(url.pathname==='/api/sessions'&&req.method==='POST'){
       const input=await readBody(req),cwd=normalizeProjectPath(input.cwd);
-      if(!existsSync(cwd)||!String(input.prompt||'').trim())return respond(res,400,{error:'Project path and task required'});
+      if(!String(input.cwd||'').trim()||!String(input.prompt||'').trim())return respond(res,400,{error:'Project path and task required'});
+      let cwdStats; try { cwdStats=statSync(cwd); } catch { return respond(res,400,{error:'Project path and task required'}); }
+      if(!cwdStats.isDirectory())return respond(res,400,{error:'Project path and task required'});
       const provider=input.provider==='opencode'?'opencode':'codex';
       const id=randomUUID();db.prepare('INSERT INTO sessions(id,cwd,thread_id,state,updated,provider,heartbeat) VALUES (?,?,?,?,?,?,?)').run(id,cwd,null,'starting',stamp(),provider,stamp());
       const client=provider==='opencode'?new OpenCode(id,cwd,callbacks):new Codex(id,cwd);sessions.set(id,client);

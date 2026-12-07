@@ -9,7 +9,8 @@ import readline from 'node:readline';
 const dir=process.env.AGENTBRIDGE_STATE_DIR||join(homedir(),'.agentbridge');
 mkdirSync(dir,{recursive:true,mode:0o700});
 const file=join(dir,'config.json');
-const config=existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{};
+let config={};
+try{if(existsSync(file))config=JSON.parse(readFileSync(file,'utf8'))}catch{config={}}
 const cmd=process.argv[2]||'help';
 function readHidden(prompt){
   if(!process.stdin.isTTY)throw Error('Setting a local key requires an interactive terminal');

@@ -41,7 +41,8 @@ function onOutput(chunk) {
   const publicUrl = match[0];
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const configPath = join(stateDir, 'config.json');
-  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+  let config = {};
+  try { if (existsSync(configPath)) config = JSON.parse(readFileSync(configPath, 'utf8')); } catch { config = {}; }
   config.publicUrl = publicUrl;
   writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
   console.log(`Phone address: ${publicUrl}`);

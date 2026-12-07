@@ -132,9 +132,26 @@ try {
     body: JSON.stringify({ cwd: dir, prompt: 'smoke', provider: 'codex' })
   });
   assert.equal(created.status, 202, 'session creation accepted');
+  const createdBody = await created.json();
   const liveFrames = await live;
   assert.equal(liveFrames.frames[0]?.type, 'change', 'live change broadcast without polling');
   assert.ok(liveFrames.frames[0]?.id >= 4, 'live change carries an event cursor');
+
+  const missingCwd = await fetch(`${base}/api/sessions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, Origin: base, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cwd: '', prompt: 'smoke', provider: 'codex' })
+  });
+  assert.equal(missingCwd.status, 400, 'empty project path rejected');
+  const fileCwd = await fetch(`${base}/api/sessions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, Origin: base, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cwd: join(dir, 'token'), prompt: 'smoke', provider: 'codex' })
+  });
+  assert.equal(fileCwd.status, 400, 'file path rejected as project folder');
+  await delay(400);
+  const failedSnap = await (await fetch(`${base}/api/snapshot`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  assert.equal(failedSnap.sessions.find(session => session.id === createdBody.id)?.state, 'failed', 'spawn failure remains failed');
 
   await stop();
   await start();
