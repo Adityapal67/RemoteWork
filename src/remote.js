@@ -1,12 +1,21 @@
-import { spawn } from 'node:child_process';
+import { spawn } from 'cross-spawn';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { cloudflaredHint, findCloudflared } from './platform.js';
 
 const stateDir = process.env.AGENTBRIDGE_STATE_DIR || join(homedir(), '.agentbridge');
 const port = Number(process.env.AGENTBRIDGE_PORT || 4317);
-const bundled = resolve('.tools/cloudflared');
-const cloudflared = existsSync(bundled) ? bundled : 'cloudflared';
+const projectRoot = fileURLToPath(new URL('..', import.meta.url));
+const cloudflared = findCloudflared(projectRoot);
+const serverPath = fileURLToPath(new URL('./server.js', import.meta.url));
+
+if (!cloudflared) {
+  console.error(cloudflaredHint());
+  process.exit(1);
+}
+
 const tunnel = spawn(cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], {
   stdio: ['ignore', 'pipe', 'pipe']
 });
@@ -37,7 +46,7 @@ function onOutput(chunk) {
   writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
   console.log(`Phone address: ${publicUrl}`);
   console.log('Keep this terminal open. Open the address on your phone and pair it using a code from the laptop dashboard.');
-  server = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], {
+  server = spawn(process.execPath, [serverPath], {
     stdio: 'inherit', env: { ...process.env, AGENTBRIDGE_PUBLIC_URL: publicUrl, AGENTBRIDGE_PORT: String(port) }
   });
   server.on('exit', code => {
@@ -51,6 +60,7 @@ tunnel.stderr.on('data', onOutput);
 tunnel.on('error', error => {
   clearTimeout(timeout);
   console.error(`Cannot start cloudflared: ${error.message}`);
+  console.error('Run "npm run setup:cloudflared -- --force" to download the build for this OS, or install cloudflared manually.');
   process.exitCode = 1;
 });
 tunnel.on('exit', code => {

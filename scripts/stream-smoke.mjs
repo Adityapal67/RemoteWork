@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -16,7 +17,7 @@ const port = await new Promise((resolve, reject) => {
     listener.close(() => resolve(freePort));
   });
 });
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const base = `http://127.0.0.1:${port}`;
 let child = null;
 
@@ -25,7 +26,7 @@ async function start() {
     cwd: root,
     // An empty PATH makes the Codex spawn fail immediately, which produces a real
     // state event and live broadcast without running an agent or spending tokens.
-    env: { ...process.env, PATH: '/nonexistent', AGENTBRIDGE_STATE_DIR: dir, AGENTBRIDGE_PORT: String(port) },
+    env: { ...process.env, PATH: process.platform === 'win32' ? '' : '/nonexistent', AGENTBRIDGE_STATE_DIR: dir, AGENTBRIDGE_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let diagnostics = '';

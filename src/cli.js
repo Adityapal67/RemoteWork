@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { commandExists, cloudflaredHint, findCloudflared, isWindows, platformName } from './platform.js';
 import readline from 'node:readline';
 
 const dir=process.env.AGENTBRIDGE_STATE_DIR||join(homedir(),'.agentbridge');
@@ -64,13 +65,17 @@ if(cmd==='setup'){
   if(config.publicUrl)console.log('Phone dashboard:',config.publicUrl);
   else console.log('After Tailscale Serve is configured, run: npm run setup -- https://your-device.your-tailnet.ts.net');
 }else if(cmd==='doctor'){
-  for(const name of ['node','codex','opencode','tmux']){
-    const result=spawnSync('which',[name],{encoding:'utf8'});
-    console.log(name,result.status===0?result.stdout.trim():'missing');
+  console.log('platform','',platformName(),`(Node ${process.version})`);
+  for(const name of ['codex','opencode','claude','gemini','aider','tmux']){
+    let state=commandExists(name)?'available':'missing';
+    if(!commandExists(name)&&name==='tmux'&&isWindows)state+=' (interactive mirror needs WSL)';
+    console.log(name.padEnd(10),state);
   }
-  console.log('no-VPN tunnel',existsSync(join(process.cwd(),'.tools/cloudflared'))?'bundled cloudflared available':'install cloudflared');
-  const tailscale=spawnSync('which',['tailscale'],{encoding:'utf8'});
-  console.log('optional Tailscale',tailscale.status===0?tailscale.stdout.trim():'not installed here');
+  const tunnel=findCloudflared(fileURLToPath(new URL('..',import.meta.url)));
+  console.log('cloudflared',tunnel||'missing');
+  if(!tunnel)console.log(cloudflaredHint());
+  console.log('Tailscale ',commandExists('tailscale')?'available':'not installed here (optional)');
   console.log('ntfy topic',config.ntfyTopic?'configured':'missing');
-  console.log('phone URL',config.publicUrl||'missing');
+  console.log('phone URL ',config.publicUrl||'missing');
+  if(isWindows)console.log('note      ','＋ New task works natively; the live CLI mirror needs tmux, so run it inside WSL.');
 }else console.log('Commands: npm run setup [-- URL] [--local-key], npm run doctor, npm start, npm run remote');

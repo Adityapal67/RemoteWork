@@ -1,7 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { commandExists, isWindows, normalizeProjectPath } from './platform.js';
+
+function fail(message) { console.error(`Error: ${message}`); process.exit(1); }
 
 const agents = {
   codex: { command: 'codex', label: 'Codex' },
@@ -53,13 +56,13 @@ for (let index = 0; index < args.length; index++) {
 }
 
 const definition = customCommand ? { command: null, label: 'Command' } : agents[agent];
-if (!definition) throw Error(`Unknown agent "${agent}". Choose one of: ${Object.keys(agents).join(', ')}`);
+if (!definition) fail(`unknown agent "${agent}". Choose one of: ${Object.keys(agents).join(', ')}`);
 
-const cwd = resolve(target || process.cwd());
-if (!existsSync(cwd)) throw Error(`Project folder does not exist: ${cwd}`);
+const cwd = normalizeProjectPath(target || process.cwd());
+if (!existsSync(cwd)) fail(`project folder does not exist: ${cwd}`);
 
 const name = session || `agentbridge-${customCommand ? 'custom' : agent}`;
-if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) throw Error('Session name may only contain letters, numbers, dashes, and underscores');
+if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) fail('session name may only contain letters, numbers, dashes, and underscores');
 
 const quote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 const command = customCommand
@@ -72,10 +75,19 @@ if (dryRun) {
   process.exit(0);
 }
 
+if (!commandExists('tmux')) {
+  fail(isWindows
+    ? 'the interactive terminal mirror needs tmux, which is not available on native Windows. Run this launcher and AgentBridge inside WSL, or use ＋ New task in the dashboard instead.'
+    : 'tmux is required for the interactive terminal mirror. Install it with "brew install tmux" (macOS) or your Linux package manager.');
+}
+if (!customCommand && !commandExists(definition.command)) {
+  fail(`${definition.label} ("${definition.command}") is not installed or not on PATH.`);
+}
+
 const exists = spawnSync('tmux', ['has-session', '-t', name], { stdio: 'ignore' }).status === 0;
 if (!exists) {
   const created = spawnSync('tmux', ['new-session', '-d', '-s', name, '-c', cwd, ...command], { stdio: 'inherit' });
-  if (created.error) throw created.error;
+  if (created.error) fail(created.error.message);
   if (created.status !== 0) process.exit(created.status || 1);
 }
 

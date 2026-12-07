@@ -1,14 +1,15 @@
-import { spawn } from 'node:child_process';
+import spawn from 'cross-spawn';
 import { createServer } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { homedir } from 'node:os';
 import readline from 'node:readline';
 import QRCode from 'qrcode';
 import { OpenCode } from './opencode.js';
+import { normalizeProjectPath } from './platform.js';
 
 const dir = process.env.AGENTBRIDGE_STATE_DIR || join(homedir(), '.agentbridge');
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -382,7 +383,7 @@ const server=createServer(async(req,res)=>{
       requests:db.prepare("SELECT * FROM requests WHERE state IN ('pending','unknown') ORDER BY time DESC").all().map(r=>({...r,detail:JSON.parse(r.detail)})),
       events:db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 80').all()});
     if(url.pathname==='/api/sessions'&&req.method==='POST'){
-      const input=await readBody(req),cwd=resolve(String(input.cwd||''));
+      const input=await readBody(req),cwd=normalizeProjectPath(input.cwd);
       if(!existsSync(cwd)||!String(input.prompt||'').trim())return respond(res,400,{error:'Project path and task required'});
       const provider=input.provider==='opencode'?'opencode':'codex';
       const id=randomUUID();db.prepare('INSERT INTO sessions(id,cwd,thread_id,state,updated,provider,heartbeat) VALUES (?,?,?,?,?,?,?)').run(id,cwd,null,'starting',stamp(),provider,stamp());

@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const dir=mkdtempSync(join(tmpdir(),'agentbridge-pairing-'));
@@ -20,7 +21,7 @@ const port=await new Promise((resolve,reject)=>{
 const topic=`agentbridge-smoke-${randomBytes(16).toString('hex')}`;
 writeFileSync(join(dir,'config.json'),JSON.stringify({publicUrl:'https://phone.example',ntfyTopic:topic}));
 const child=spawn(process.execPath,['src/server.js'],{
-  cwd:new URL('..',import.meta.url).pathname,
+  cwd:fileURLToPath(new URL('..',import.meta.url)),
   env:{...process.env,AGENTBRIDGE_STATE_DIR:dir,AGENTBRIDGE_PORT:String(port)},
   stdio:['ignore','pipe','pipe']
 });

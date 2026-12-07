@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import spawn from 'cross-spawn';
 import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import readline from 'node:readline';
