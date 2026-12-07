@@ -41,12 +41,21 @@ export class OpenCode {
       cwd: this.cwd, stdio: ['ignore', 'pipe', 'pipe']
     });
     const readyPassword = new Promise((resolve, reject) => {
+      let settled = false;
+      let timer;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        error ? reject(error) : resolve(value);
+      };
       readline.createInterface({ input: this.process.stdout }).on('line', line => {
         const match = /^server password (.+)$/.exec(line);
-        if (match) resolve(match[1]);
+        if (match) finish(null, match[1]);
       });
-      this.process.once('exit', () => reject(Error('OpenCode exited before authentication')));
-      setTimeout(() => reject(Error('OpenCode did not provide a server password')), 10000).unref();
+      this.process.once('exit', () => finish(Error('OpenCode exited before authentication')));
+      timer = setTimeout(() => finish(Error('OpenCode did not provide a server password')), 10000);
+      timer.unref();
     });
     this.process.stderr.on('data', data => this.callbacks.event(this.sessionId, 'diagnostic', data.toString().trim()));
     this.process.on('error', error => {
@@ -63,21 +72,32 @@ export class OpenCode {
       this.callbacks.state(this.sessionId, 'disconnected', `OpenCode exited (${code})`);
       this.callbacks.disconnected?.(this.sessionId);
     });
-    this.password = await readyPassword;
-    let ready = false;
-    for (let attempt = 0; attempt < 50; attempt++) {
-      if (this.stopped) throw Error('OpenCode exited during startup');
-      try { await this.request('/api/info'); ready = true; break; } catch { await new Promise(done => setTimeout(done, 200)); }
+    try {
+      this.password = await readyPassword;
+      let ready = false;
+      for (let attempt = 0; attempt < 50; attempt++) {
+        if (this.stopped) throw Error('OpenCode exited during startup');
+        try { await this.request('/api/info'); ready = true; break; } catch { await new Promise(done => setTimeout(done, 200)); }
+      }
+      if (!ready) throw Error('OpenCode server did not start');
+      const created = await this.request('/api/session', 'POST', { location: { directory: this.cwd } });
+      this.nativeId = created.data?.id;
+      if (!this.nativeId) throw Error('OpenCode did not return a session ID');
+      this.callbacks.nativeId(this.sessionId, this.nativeId);
+      this.watch();
+      await this.followUp(prompt);
+      this.poll = setInterval(() => this.reconcile().catch(error => this.callbacks.event(this.sessionId, 'connection', error.message)), 5000);
+      this.poll.unref();
+    } catch (error) {
+      this.stop();
+      throw error;
     }
-    if (!ready) throw Error('OpenCode server did not start');
-    const created = await this.request('/api/session', 'POST', { location: { directory: this.cwd } });
-    this.nativeId = created.data?.id;
-    if (!this.nativeId) throw Error('OpenCode did not return a session ID');
-    this.callbacks.nativeId(this.sessionId, this.nativeId);
-    this.watch();
-    await this.followUp(prompt);
-    this.poll = setInterval(() => this.reconcile().catch(error => this.callbacks.event(this.sessionId, 'connection', error.message)), 5000);
-    this.poll.unref();
+  }
+
+  stop() {
+    this.stopped = true;
+    clearInterval(this.poll);
+    try { this.process?.kill('SIGTERM'); } catch {}
   }
 
   async followUp(prompt) {

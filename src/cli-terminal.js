@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -56,10 +56,12 @@ const definition = customCommand ? { command: null, label: 'Command' } : agents[
 if (!definition) throw Error(`Unknown agent "${agent}". Choose one of: ${Object.keys(agents).join(', ')}`);
 
 const cwd = resolve(target || process.cwd());
-if (!existsSync(cwd)) throw Error(`Project folder does not exist: ${cwd}`);
+let cwdStats;
+try { cwdStats = statSync(cwd); } catch { throw Error(`Project folder does not exist: ${cwd}`); }
+if (!cwdStats.isDirectory()) throw Error(`Project folder does not exist: ${cwd}`);
 
 const name = session || `agentbridge-${customCommand ? 'custom' : agent}`;
-if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) throw Error('Session name may only contain letters, numbers, dashes, and underscores');
+if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)) throw Error('Session name must start with a letter or number and may contain dashes and underscores');
 
 const quote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 const command = customCommand

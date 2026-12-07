@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const stateDir = process.env.AGENTBRIDGE_STATE_DIR || join(homedir(), '.agentbridge');
 const port = Number(process.env.AGENTBRIDGE_PORT || 4317);
-const bundled = resolve('.tools/cloudflared');
+const root = fileURLToPath(new URL('..', import.meta.url));
+const bundled = join(root, '.tools', 'cloudflared');
 const cloudflared = existsSync(bundled) ? bundled : 'cloudflared';
+const serverPath = fileURLToPath(new URL('./server.js', import.meta.url));
 const tunnel = spawn(cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], {
   stdio: ['ignore', 'pipe', 'pipe']
 });
@@ -18,7 +21,7 @@ const timeout = setTimeout(() => {
   if (!started) {
     console.error('Cloudflare did not provide a tunnel URL within 45 seconds.');
     tunnel.kill('SIGTERM');
-    process.exitCode = 1;
+    process.exit(1);
   }
 }, 45000);
 
@@ -32,12 +35,13 @@ function onOutput(chunk) {
   const publicUrl = match[0];
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const configPath = join(stateDir, 'config.json');
-  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+  let config = {};
+  try { if (existsSync(configPath)) config = JSON.parse(readFileSync(configPath, 'utf8')); } catch { config = {}; }
   config.publicUrl = publicUrl;
   writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
   console.log(`Phone address: ${publicUrl}`);
   console.log('Keep this terminal open. Open the address on your phone and pair it using a code from the laptop dashboard.');
-  server = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], {
+  server = spawn(process.execPath, [serverPath], {
     stdio: 'inherit', env: { ...process.env, AGENTBRIDGE_PUBLIC_URL: publicUrl, AGENTBRIDGE_PORT: String(port) }
   });
   server.on('exit', code => {
@@ -51,7 +55,8 @@ tunnel.stderr.on('data', onOutput);
 tunnel.on('error', error => {
   clearTimeout(timeout);
   console.error(`Cannot start cloudflared: ${error.message}`);
-  process.exitCode = 1;
+  server?.kill('SIGTERM');
+  process.exit(1);
 });
 tunnel.on('exit', code => {
   clearTimeout(timeout);
