@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import readline from 'node:readline';
@@ -8,7 +9,8 @@ import readline from 'node:readline';
 const dir=process.env.AGENTBRIDGE_STATE_DIR||join(homedir(),'.agentbridge');
 mkdirSync(dir,{recursive:true,mode:0o700});
 const file=join(dir,'config.json');
-const config=existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{};
+let config={};
+try{if(existsSync(file))config=JSON.parse(readFileSync(file,'utf8'))}catch{config={}}
 const cmd=process.argv[2]||'help';
 function readHidden(prompt){
   if(!process.stdin.isTTY)throw Error('Setting a local key requires an interactive terminal');
@@ -68,7 +70,8 @@ if(cmd==='setup'){
     const result=spawnSync('which',[name],{encoding:'utf8'});
     console.log(name,result.status===0?result.stdout.trim():'missing');
   }
-  console.log('no-VPN tunnel',existsSync(join(process.cwd(),'.tools/cloudflared'))?'bundled cloudflared available':'install cloudflared');
+  const bundled=join(fileURLToPath(new URL('..',import.meta.url)),'.tools','cloudflared');
+  console.log('no-VPN tunnel',existsSync(bundled)?'bundled cloudflared available':'install cloudflared');
   const tailscale=spawnSync('which',['tailscale'],{encoding:'utf8'});
   console.log('optional Tailscale',tailscale.status===0?tailscale.stdout.trim():'not installed here');
   console.log('ntfy topic',config.ntfyTopic?'configured':'missing');

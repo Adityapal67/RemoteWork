@@ -73,6 +73,11 @@ try{
   assert.equal(snapshot.status,200);
   const reused=await remote('/api/pair','POST',{code:data.code});
   assert.equal(reused.status,403);
+  let limited=null;
+  for(let attempt=0;attempt<8;attempt++){
+    limited=await remote('/api/pair','POST',{code:'deadbeefdeadbeefdeadbeef'});
+  }
+  assert.equal(limited.status,429,'pairing attempts are rate limited');
   const notifications=await remote('/api/notifications','GET',undefined,sessionCookie);
   assert.equal(notifications.status,200);
   assert.equal(notifications.body.subscribeUrl,`ntfy://ntfy.sh/${topic}?display=AgentBridge`);
