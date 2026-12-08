@@ -222,9 +222,22 @@ setInterval(() => {
   for (const id of ids) update.run(time,id);
   broadcast('beat',{time,sessions:ids});
 }, 10000).unref();
+function mergeApprovalDetail(params, item) {
+  const detail = { ...(params || {}) };
+  const source = item && typeof item === 'object' ? item : {};
+  const command = params?.command || params?.commandLine || source.command || source.commandLine;
+  if (Array.isArray(command)) detail.command = command.join(' ');
+  else if (command) detail.command = command;
+  const cwd = params?.cwd || source.cwd;
+  if (cwd) detail.cwd = cwd;
+  const changes = params?.changes || source.changes || source.files || source.diff;
+  if (changes) detail.changes = changes;
+  if (item) detail.item = item;
+  return detail;
+}
 class Codex {
   constructor(sid,cwd) {
-    this.sid=sid; this.cwd=cwd; this.next=1; this.pending=new Map();
+    this.sid=sid; this.cwd=cwd; this.next=1; this.pending=new Map(); this.items=new Map();
     this.proc=spawn('codex',['app-server'],{cwd,stdio:['pipe','pipe','pipe']});
     readline.createInterface({input:this.proc.stdout}).on('line',line=>this.receive(line));
     this.proc.stderr.on('data',data=>event(sid,'diagnostic',data.toString()));
@@ -281,14 +294,25 @@ class Codex {
       if(!['item/commandExecution/requestApproval','item/fileChange/requestApproval','item/tool/requestUserInput'].includes(msg.method)){
         this.send({id:msg.id,error:{code:-32601,message:'Unsupported request'}});event(this.sid,'unsupported',msg.method);return;
       }
+      const params=msg.params||{};
+      const itemId=params.itemId||params.item_id;
+      const item=itemId?this.items.get(itemId):null;
       const id=randomUUID();
-      db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?)').run(id,this.sid,msg.method,JSON.stringify(msg.params||{}),'pending',stamp());
+      db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?)').run(id,this.sid,msg.method,JSON.stringify(mergeApprovalDetail(params,item)),'pending',stamp());
       db.prepare('INSERT INTO outbox(id,request_id,next_try) VALUES (?,?,?)').run(randomUUID(),id,Date.now());
       live.set(id,{client:this,rpcId:msg.id});state(this.sid,'approval','Approval requested');return;
     }
     if(msg.method==='turn/completed')state(this.sid,'completed','Turn completed');
     else if(msg.method==='turn/failed')state(this.sid,'failed','Turn failed');
-    else if(['item/started','item/completed'].includes(msg.method))event(this.sid,msg.method,msg.params?.item?.type||'item');
+    else if(msg.method==='item/started'){
+      const item=msg.params?.item;
+      if(item?.id){
+        this.items.set(item.id,item);
+        if(this.items.size>100)this.items.delete(this.items.keys().next().value);
+      }
+      event(this.sid,msg.method,item?.type||'item');
+    }
+    else if(msg.method==='item/completed')event(this.sid,msg.method,msg.params?.item?.type||'item');
     else if(msg.method==='item/agentMessage/delta')event(this.sid,'message',msg.params?.delta||'');
   }
 }
