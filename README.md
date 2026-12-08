@@ -278,7 +278,7 @@ npm run cli:mobile -- claude /mnt/d/project -- --model sonnet
 
 Each built-in agent gets its own tmux session named `agentbridge-<agent>` (for example, `agentbridge-claude`), so agents can run side by side. The dashboard follows the most recently launched or reattached session using saved launcher metadata. Override the name with `--session <name>` or `AGENTBRIDGE_TMUX_SESSION`. Use `--dry-run` to print the resolved command without starting tmux.
 
-The agent opens in the laptop terminal as usual and its screen appears in the paired phone dashboard. The phone keypad sends text, Enter, Escape, Tab, Up/Down, `1`/`2`/`3`, `y`, and `n`. To leave the agent running while detaching from the laptop terminal, press `Ctrl+B`, then `D`. Reattach by launching the same AgentBridge command again, or run `tmux attach -t agentbridge-claude` for the example session.
+The agent opens in the laptop terminal as usual and its screen appears in the paired phone dashboard. The phone keypad sends text, Enter, Escape, Tab, Up/Down, `1`/`2`/`3`, `y`, `n`, Ctrl-C, Ctrl-D, and Ctrl-L. To leave the agent running while detaching from the laptop terminal, press `Ctrl+B`, then `D`. Reattach by launching the same AgentBridge command again, or run `tmux attach -t agentbridge-claude` for the example session.
 
 The launcher enables tmux mouse handling. On the laptop, scroll to enter tmux history, then press `q` or `Escape` to return to the agent. You can also press `Ctrl+B`, then `[` to enter copy mode and use Page Up and Page Down. The agent must be launched through this command; a terminal started outside tmux cannot be attached or mirrored afterward.
 
@@ -295,6 +295,7 @@ The phone shows the live TUI and lets you respond there; it does not turn intera
 | `npm run setup` | Configure the ntfy topic and optional phone URL |
 | `npm run setup -- --local-key` | Set a custom local access key |
 | `npm run doctor` | Check platform and available tools |
+| `npm test` | Run pairing, stream, and terminal smoke scripts |
 | `npm run setup:cloudflared` | Download a supported `cloudflared` build |
 | `npm run cli:mobile -- ...` | Launch or attach to an interactive CLI through tmux |
 | `npm run codex:mobile -- ...` | Shortcut for the Codex terminal launcher |
@@ -322,6 +323,7 @@ The phone shows the live TUI and lets you respond there; it does not turn intera
 | `GET /api/snapshot` | authenticated | Sessions, requests, event cursor |
 | `GET /api/events` | authenticated | SSE live stream + replay |
 | `POST /api/sessions` | authenticated | Start a Codex or OpenCode task |
+| `POST /api/sessions/:id/stop` | authenticated | Stop a live Codex or OpenCode session |
 | `POST /api/sessions/:id/turn` | authenticated | Follow-up prompt on a live session |
 | `POST /api/requests/:id/decision` | authenticated | Approve, deny, or answer (`decision` in the JSON body) |
 | `GET /api/terminal` | authenticated | Latest tmux capture |
@@ -369,9 +371,7 @@ Requires Node.js `>=22.13` (uses `node:sqlite`). After `npm ci`:
 
 ```bash
 npm start                 # companion on 127.0.0.1:4317
-npm run smoke:pairing
-npm run smoke:stream
-npm run smoke:terminal    # needs tmux
+npm test                  # pairing + stream + terminal smokes (needs tmux)
 npm run doctor
 ```
 
