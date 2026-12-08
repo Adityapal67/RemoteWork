@@ -34,7 +34,7 @@ For Cloudflare Quick Tunnel, install `cloudflared`. On Linux/WSL or Windows, you
 npm run setup:cloudflared
 ```
 
-Use `npm run setup:cloudflared -- --force` to replace that download. The binary in `.tools/` is a per-machine download and is not committed. AgentBridge discovers it automatically on Linux/WSL and Windows. On macOS, install `cloudflared` on your `PATH`, for example with `brew install cloudflared`. Tailscale Serve is an alternative that does not need `cloudflared`.
+Use `npm run setup:cloudflared -- --force` to replace that download. The binary in `.tools/` is a per-machine download and is not committed. AgentBridge discovers `.tools/cloudflared` on Linux/WSL, macOS, and Windows, and otherwise uses `cloudflared` on your `PATH`. Tailscale Serve is an alternative that does not need `cloudflared`.
 
 Run `npm run doctor` to see the detected platform, available agent CLIs, `tmux`, tunnel tools, and notification configuration.
 

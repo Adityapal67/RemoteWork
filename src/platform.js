@@ -39,9 +39,8 @@ export function commandExists(command) {
 }
 
 export function findCloudflared(root = process.cwd()) {
-  // The bundled binary is a Linux x86-64 build, so it is only usable on Linux/WSL.
-  if (isLinux && existsSync(resolve(root, '.tools/cloudflared'))) return resolve(root, '.tools/cloudflared');
-  if (isWindows && existsSync(resolve(root, '.tools/cloudflared.exe'))) return resolve(root, '.tools/cloudflared.exe');
+  const bundled = isWindows ? resolve(root, '.tools/cloudflared.exe') : resolve(root, '.tools/cloudflared');
+  if (existsSync(bundled)) return bundled;
   return commandExists('cloudflared') ? 'cloudflared' : null;
 }
 
