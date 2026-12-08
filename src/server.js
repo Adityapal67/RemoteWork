@@ -396,7 +396,7 @@ const server=createServer(async(req,res)=>{
     }
     if((url.pathname==='/api/terminal/key'||url.pathname==='/api/codex-cli/key')&&req.method==='POST'){
       const input=await readBody(req),key=String(input.key||'');
-      if(!['Enter','Escape','Tab','Space','Up','Down','Left','Right','PageUp','PageDown','Home','End','BSpace','y','n','1','2','3','4','5','6','7','8','9'].includes(key))return respond(res,400,{error:'Unsupported key'});
+      if(!['Enter','Escape','Tab','Space','Up','Down','Left','Right','PageUp','PageDown','Home','End','BSpace','C-c','C-d','C-l','y','n','1','2','3','4','5','6','7','8','9'].includes(key))return respond(res,400,{error:'Unsupported key'});
       const {name}=await terminalTarget();
       if(!name||name.startsWith('-'))return respond(res,409,{error:'No monitored agent CLI session is available'});
       try{await tmux(['send-keys','-t',name,key]);return respond(res,200,{sent:true})}catch{return respond(res,409,{error:'No monitored agent CLI session is available'})}
