@@ -271,7 +271,13 @@ class Codex {
     else if(msg.method==='item/agentMessage/delta')event(this.sid,'message',msg.params?.delta||'');
   }
 }
-function respond(res,code,data){res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
+const securityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+};
+function respond(res,code,data){res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store',...securityHeaders});res.end(JSON.stringify(data))}
 async function readBody(req){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16384)throw Error('Body too large')}if(!raw)throw Error('JSON body required');return JSON.parse(raw)}
 const html=readFileSync(new URL('./ui.html',import.meta.url),'utf8');
 const authCookie = req => /(?:^|; )agentbridge=([a-f0-9]+)/.exec(req.headers.cookie||'')?.[1];
@@ -302,7 +308,8 @@ function openEventStream(req,res,url) {
     'Content-Type':'text/event-stream; charset=utf-8',
     'Cache-Control':'no-store, no-transform',
     Connection:'keep-alive',
-    'X-Accel-Buffering':'no'
+    'X-Accel-Buffering':'no',
+    ...securityHeaders
   });
   res.write('retry: 2000\n\n');
   const raw=url.searchParams.get('cursor');
@@ -334,7 +341,7 @@ function openEventStream(req,res,url) {
 }
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
-  if(url.pathname==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);return}
+  if(url.pathname==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',...securityHeaders});res.end(html);return}
   if(url.pathname==='/api/pair'&&req.method==='POST'){
     if(!validOrigin(req))return respond(res,403,{error:'Invalid origin'});
     try {
