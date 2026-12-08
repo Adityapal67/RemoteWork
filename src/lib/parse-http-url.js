@@ -7,3 +7,13 @@ export function parseHttpUrl(value) {
     return '';
   }
 }
+
+export function httpOrigin(value) {
+  const parsed = parseHttpUrl(value);
+  if (!parsed) return '';
+  try {
+    return new URL(parsed).origin;
+  } catch {
+    return '';
+  }
+}
