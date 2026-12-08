@@ -9,3 +9,8 @@ export function storageKind(isLoopback, rememberFlag) {
 export function isLoopbackHostname(hostname) {
   return /^(127\.0\.0\.1|localhost)$/.test(hostname || '');
 }
+
+export function readStoredLaptopToken({ isLoopback, rememberFlag, localToken, sessionToken }) {
+  if (shouldRememberLaptopKey(isLoopback, rememberFlag)) return localToken || '';
+  return sessionToken || '';
+}

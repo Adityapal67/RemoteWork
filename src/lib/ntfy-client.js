@@ -1,5 +1,7 @@
 import { request as httpsRequest } from 'node:https';
+import { request as httpRequest } from 'node:http';
 import { ntfyActions } from './ntfy-click.js';
+import { ntfyPublishUrl } from './ntfy-url.js';
 
 export function ntfyHeaders(title, body, click) {
   const headers = {
@@ -13,12 +15,17 @@ export function ntfyHeaders(title, body, click) {
   return headers;
 }
 
-export function publishNotification(topic, title, body, click) {
+export function publishNotification(topic, title, body, click, { base } = {}) {
   return new Promise((resolve, reject) => {
     const headers = ntfyHeaders(title, body, click);
-    const request = httpsRequest(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+    const url = new URL(ntfyPublishUrl(base, topic));
+    const send = url.protocol === 'http:' ? httpRequest : httpsRequest;
+    const request = send({
+      protocol: url.protocol,
+      hostname: url.hostname,
+      port: url.port || undefined,
+      path: `${url.pathname}${url.search}`,
       method: 'POST',
-      family: 4,
       timeout: 10000,
       headers
     }, response => {

@@ -1,9 +1,13 @@
 export const DEVICE_COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
 export const DEVICE_COOKIE_ROTATE_AFTER = 24 * 60 * 60 * 1000;
 
+export function cookieName(secure = true) {
+  return secure ? '__Secure-agentbridge' : 'agentbridge';
+}
+
 export function deviceCookieHeader(secret, { secure = true, maxAge = DEVICE_COOKIE_MAX_AGE } = {}) {
   const parts = [
-    `agentbridge=${secret}`,
+    `${cookieName(secure)}=${secret}`,
     'HttpOnly',
     'SameSite=Strict',
     'Path=/',
@@ -14,7 +18,7 @@ export function deviceCookieHeader(secret, { secure = true, maxAge = DEVICE_COOK
 }
 
 export function parseAuthCookie(header) {
-  return /(?:^|; )agentbridge=([a-f0-9]+)/.exec(header || '')?.[1] || '';
+  return /(?:^|; )(?:__Host-|__Secure-)?agentbridge=([a-f0-9]+)/.exec(header || '')?.[1] || '';
 }
 
 export function shouldRotateDevice(createdIso, now = Date.now()) {
