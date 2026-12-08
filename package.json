@@ -4,6 +4,9 @@
   "type": "module",
   "description": "Local companion for Codex, OpenCode, and interactive CLIs with a paired-phone dashboard",
   "license": "MIT",
+  "bin": {
+    "agentbridge": "src/cli.js"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Adityapal67/RemoteWork.git"

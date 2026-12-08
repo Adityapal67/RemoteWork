@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import QRCode from 'qrcode';
 import { OpenCode } from './opencode.js';
 import { Codex } from './codex.js';
@@ -25,6 +25,12 @@ import { pairingAttempt, recordFailure } from './lib/pairing-limit.js';
 import { looksLikePermissionPrompt } from './lib/terminal-prompts.js';
 import { ntfyRetryDelay } from './lib/ntfy-backoff.js';
 import { publishNotification } from './lib/ntfy-client.js';
+import { ntfySubscribeUrl } from './lib/ntfy-url.js';
+import { stopChild } from './lib/process-kill.js';
+import { ensurePrivateFiles } from './lib/file-mode.js';
+import { clipTerminalText } from './lib/terminal-text.js';
+import { assetCacheHeaders } from './lib/asset-etag.js';
+import { markUnavailable } from './lib/request-unavailable.js';
 import { CLI_LABELS, DEFAULT_TMUX_CANDIDATES } from './lib/cli-labels.js';
 import { describeSession, uniqueCandidates } from './lib/describe-session.js';
 import { mapRequestRow } from './lib/snapshot-detail.js';
@@ -50,6 +56,8 @@ const paths = statePaths(dir);
 if (!existsSync(paths.token)) writeFileSync(paths.token, randomBytes(32).toString('hex'), { mode: 0o600 });
 const token = readFileSync(paths.token, 'utf8').trim();
 const db = openSchema(new DatabaseSync(paths.db));
+ensurePrivateFiles([paths.token, paths.db, paths.config, paths.cli]);
+try { chmodSync(dir, 0o700); } catch {}
 const live = new Map();
 const sessions = new Map();
 const sseClients = new Set();
@@ -63,10 +71,10 @@ const callbacks = {
   disconnected: sid => sessions.delete(sid),
   nativeId: (sid, nativeId) => db.prepare('UPDATE sessions SET thread_id=? WHERE id=?').run(nativeId, sid),
   unavailable: id => {
-    const record = db.prepare("SELECT session_id FROM requests WHERE id=? AND state='pending'").get(id);
-    db.prepare("UPDATE requests SET state='unavailable' WHERE id=? AND state='pending'").run(id);
+    const record = markUnavailable(db, id);
+    if (!record) return;
     live.delete(id);
-    if (record) event(record.session_id, 'request', 'A pending request became unavailable because its agent connection ended.');
+    event(record.session_id, 'request', 'A pending request became unavailable because its agent connection ended.');
   },
   approval: (id, sid, method, detail, client, nativeId) => {
     insertPendingRequest(id, sid, method, JSON.stringify(detail));
@@ -85,6 +93,7 @@ const host = {
 };
 const config = readJsonFileIfExists(paths.config, {});
 const notificationTopic = process.env.AGENTBRIDGE_NTFY_TOPIC || config.ntfyTopic || '';
+const notificationBase = process.env.AGENTBRIDGE_NTFY_URL || config.ntfyUrl || '';
 let lastTestNotificationAt = 0;
 const pairFailuresByIp = new Map();
 const publicUrl = resolvePublicUrl({
@@ -93,7 +102,7 @@ const publicUrl = resolvePublicUrl({
 });
 const cliTerminal = { name: process.env.AGENTBRIDGE_TMUX_SESSION || 'agentbridge-codex', lastPrompt: false, lastSession: '', sending: false, nextNotifyAt: 0 };
 function notify(title, body, click) {
-  return publishNotification(notificationTopic, title, body, click);
+  return publishNotification(notificationTopic, title, body, click, { base: notificationBase });
 }
 async function terminalTarget() {
   const meta = readJsonFileIfExists(paths.cli, null);
@@ -106,7 +115,7 @@ async function terminalCapture() {
   const { meta, name } = await terminalTarget();
   const details = describeSession(name, meta, CLI_LABELS);
   try {
-    const text = await tmux(['capture-pane', '-p', '-t', name]);
+    const text = clipTerminalText(await tmux(['capture-pane', '-p', '-S', '-200', '-t', name]));
     return { available: true, session: name, text, ...details };
   } catch { return { available: false, session: name, text: '', ...details }; }
 }
@@ -244,12 +253,14 @@ function openEventStream(req, res, url) {
   req.on('close', cleanup);
   res.on('error', cleanup);
 }
-const { html, css: uiCss, js: uiJs } = loadUiAssets();
+const { html, css: uiCss, js: uiJs, manifest, icon } = loadUiAssets();
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders }); res.end(html); return; }
-  if (url.pathname === '/ui.css' && req.method === 'GET') return serveAsset(res, uiCss, 'text/css; charset=utf-8');
-  if (url.pathname === '/ui.js' && req.method === 'GET') return serveAsset(res, uiJs, 'text/javascript; charset=utf-8');
+  if (url.pathname === '/ui.css' && req.method === 'GET') return serveAsset(res, uiCss, 'text/css; charset=utf-8', assetCacheHeaders(uiCss, 'text/css; charset=utf-8'), req);
+  if (url.pathname === '/ui.js' && req.method === 'GET') return serveAsset(res, uiJs, 'text/javascript; charset=utf-8', assetCacheHeaders(uiJs, 'text/javascript; charset=utf-8'), req);
+  if (url.pathname === '/manifest.webmanifest' && req.method === 'GET') return serveAsset(res, manifest, 'application/manifest+json', assetCacheHeaders(manifest, 'application/manifest+json'), req);
+  if (url.pathname === '/icon.svg' && req.method === 'GET') return serveAsset(res, icon, 'image/svg+xml', assetCacheHeaders(icon, 'image/svg+xml'), req);
   if (url.pathname === '/api/pair' && req.method === 'POST') {
     if (!validOrigin(req)) return respond(res, 403, { error: 'Invalid origin' });
     try {
@@ -296,9 +307,9 @@ const server = createServer(async (req, res) => {
       }
       return respond(res, 200, { code, phoneUrl, qr, expiresInSeconds: 300 });
     }
-    if (url.pathname === '/api/devices' && req.method === 'GET') return respond(res, 200, db.prepare('SELECT id,created,revoked FROM devices ORDER BY created DESC').all());
+    if (url.pathname === '/api/devices' && req.method === 'GET') return respond(res, 200, db.prepare('SELECT id,created,last_seen,revoked FROM devices ORDER BY created DESC').all());
     if (url.pathname === '/api/health' && req.method === 'GET') return respond(res, 200, healthPayload({ ntfyConfigured: !!notificationTopic, publicUrl, activeSessions: sessions.size, maxLiveSessions: MAX_LIVE_SESSIONS }));
-    if (url.pathname === '/api/notifications' && req.method === 'GET') return respond(res, 200, { subscribeUrl: notificationTopic ? `ntfy://ntfy.sh/${encodeURIComponent(notificationTopic)}?display=AgentBridge` : null });
+    if (url.pathname === '/api/notifications' && req.method === 'GET') return respond(res, 200, { subscribeUrl: ntfySubscribeUrl(notificationBase, notificationTopic) });
     if (url.pathname === '/api/notifications/test' && req.method === 'POST') {
       if (!notificationTopic) return respond(res, 409, { error: 'ntfy is not configured' });
       if (Date.now() - lastTestNotificationAt < TEST_NOTIFY_COOLDOWN_MS) return respond(res, 429, { error: 'Wait 30 seconds before sending another test' });
@@ -347,7 +358,11 @@ const server = createServer(async (req, res) => {
       db.prepare('INSERT INTO sessions(id,cwd,thread_id,state,updated,provider,heartbeat) VALUES (?,?,?,?,?,?,?)').run(id, inspected.cwd, null, 'starting', stamp(), provider, stamp());
       const client = provider === 'opencode' ? new OpenCode(id, inspected.cwd, callbacks) : new Codex(id, inspected.cwd, host);
       sessions.set(id, client);
-      client.start(input.prompt).catch(err => state(id, 'failed', err.message));
+      client.start(input.prompt).catch(err => {
+        sessions.delete(id);
+        if (typeof client.stop === 'function') client.stop();
+        state(id, 'failed', err.message);
+      });
       return respond(res, 202, { id });
     }
     const stop = matchUuidAction(url.pathname, '/api/sessions', 'stop');
@@ -355,7 +370,7 @@ const server = createServer(async (req, res) => {
       const client = sessions.get(stop[1]);
       if (!client) return respond(res, 409, { error: 'Session connection unavailable' });
       if (typeof client.stop === 'function') client.stop();
-      else try { (client.proc || client.process)?.kill('SIGTERM'); } catch {}
+      else stopChild(client.proc || client.process);
       return respond(res, 200, { stopped: true });
     }
     const follow = matchUuidAction(url.pathname, '/api/sessions', 'turn');
@@ -413,7 +428,10 @@ server.listen(port, '127.0.0.1', () => console.log(startupBanner({
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
   for (const res of sseClients) { try { res.end(); } catch {} }
   sseClients.clear();
-  for (const client of sessions.values()) (client.proc || client.process)?.kill('SIGTERM');
+  for (const client of sessions.values()) {
+    if (typeof client.stop === 'function') client.stop();
+    else stopChild(client.proc || client.process);
+  }
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), SHUTDOWN_GRACE_MS).unref();
 });

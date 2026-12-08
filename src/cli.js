@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -96,4 +97,8 @@ if(cmd==='setup'){
   console.log('ntfy topic',config.ntfyTopic?'configured':'missing');
   console.log('phone URL ',config.publicUrl||'missing');
   if(isWindows)console.log('note      ','＋ New task works natively; the live CLI mirror needs tmux, so run it inside WSL.');
-}else console.log('Commands: npm run setup [-- URL] [--local-key], npm run doctor, npm start, npm run remote');
+}else if(cmd==='start'){
+  await import('./server.js');
+}else if(cmd==='remote'){
+  await import('./remote.js');
+}else console.log('Commands: agentbridge setup [-- URL] [--local-key], agentbridge doctor, agentbridge start, agentbridge remote');

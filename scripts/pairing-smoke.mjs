@@ -71,10 +71,14 @@ try{
   assert.match(cookie,/HttpOnly/);
   assert.match(cookie,/SameSite=Strict/);
   assert.match(cookie,/Secure/);
+  assert.match(cookie,/__Secure-agentbridge=/);
   assert.match(cookie,/Max-Age=604800/);
   const css=await fetch(`${local}/ui.css`);
   assert.equal(css.status,200);
   assert.match(css.headers.get('content-type')||'',/text\/css/);
+  assert.match(css.headers.get('cache-control')||'',/max-age=3600/);
+  const manifest=await fetch(`${local}/manifest.webmanifest`);
+  assert.equal(manifest.status,200);
   const js=await fetch(`${local}/ui.js`);
   assert.equal(js.status,200);
   const csp=css.headers.get('content-security-policy')||'';
