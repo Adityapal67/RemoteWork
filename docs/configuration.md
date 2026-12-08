@@ -7,6 +7,7 @@ Environment variables override files in the state directory.
 | `AGENTBRIDGE_STATE_DIR` | `~/.agentbridge` | Token, SQLite, config |
 | `AGENTBRIDGE_PORT` | `4317` | Loopback listen port |
 | `AGENTBRIDGE_NTFY_TOPIC` | `config.json` `ntfyTopic` | ntfy topic |
+| `AGENTBRIDGE_NTFY_URL` | `https://ntfy.sh` | ntfy server origin (`config.json` `ntfyUrl`) |
 | `AGENTBRIDGE_PUBLIC_URL` | saved non-trycloudflare URL | Phone origin for QR and ntfy Click |
 | `AGENTBRIDGE_TMUX_SESSION` | `agentbridge-codex` | Preferred tmux session name |
 | `AGENTBRIDGE_SHOW_TOKEN` | unset | Print the laptop token at startup when `1` |

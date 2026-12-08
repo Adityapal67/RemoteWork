@@ -2,6 +2,15 @@
 
 ## 0.4.0
 
+- Stop live sessions with SIGTERM then SIGKILL; drop the session slot on start failure
+- Spawn Codex only when a task starts
+- OpenCode follow-ups fail on API errors; permissions are tracked once; unavailable no longer clobbers in-flight decisions
+- Tighten token/SQLite file modes on boot; clip diagnostic stderr
+- Device cookies use `__Secure-agentbridge` on HTTPS; pairing IP map is pruned
+- ntfy server URL is configurable and no longer forced to IPv4
+- Cache dashboard assets, add a web app manifest, show device last-seen
+- `agentbridge` CLI bin; helper tests on Ubuntu, macOS, and Windows CI
+
 - MIT license and repository metadata
 - Device cookies last 7 days and rotate daily
 - Dashboard CSS/JS served as same-origin files so CSP can omit `unsafe-inline`

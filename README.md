@@ -47,11 +47,12 @@ Run `npm run doctor` to see the detected platform, available agent CLIs, `tmux`,
 Requires Node.js 22.13 or newer. Use Codex or OpenCode for **+ New task**; install whichever CLI you want to launch for terminal mirroring. Run:
 
 ```bash
-cd AgentBridge
 npm ci
 npm run setup
 npm start
 ```
+
+The same entry points work as `npx agentbridge setup`, `npx agentbridge start`, and `npx agentbridge doctor` after install.
 
 Open the printed loopback URL on the laptop and enter the laptop access key. The generated token is stored in `~/.agentbridge/token`. Restart with `npm start -- --show-token` to print it. If you set a custom local key, the server does not print it. Select Codex or OpenCode, choose a project folder, enter a task, and start it. Keep the companion process running while you use the dashboard. Each Sessions card has a Stop control (`POST /api/sessions/:id/stop`). At most three live agent sessions may run at once.
 

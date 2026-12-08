@@ -5,12 +5,14 @@ All JSON responses include `Cache-Control: no-store` and the dashboard security 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/` | none | Dashboard HTML |
-| GET | `/ui.css` | none | Dashboard stylesheet |
-| GET | `/ui.js` | none | Dashboard script |
+| GET | `/ui.css` | none | Dashboard stylesheet (cached) |
+| GET | `/ui.js` | none | Dashboard script (cached) |
+| GET | `/manifest.webmanifest` | none | Web app manifest |
+| GET | `/icon.svg` | none | App icon |
 | POST | `/api/pair` | origin | Exchange a pairing code for a device cookie |
 | GET | `/api/events` | laptop or device | SSE change stream |
 | POST | `/api/pairing-code` | laptop local | Create a five-minute pairing code and QR |
-| GET | `/api/devices` | laptop or device | List paired devices |
+| GET | `/api/devices` | laptop or device | List paired devices (`id`, `created`, `last_seen`, `revoked`) |
 | POST | `/api/devices/:id/revoke` | laptop local | Revoke a device |
 | GET | `/api/health` | laptop or device | Companion health |
 | GET | `/api/notifications` | laptop or device | ntfy subscribe URL |
