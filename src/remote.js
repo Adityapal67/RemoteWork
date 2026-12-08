@@ -47,7 +47,9 @@ function onOutput(chunk) {
   config.publicUrl = publicUrl;
   writeJsonFile(configPath, config);
   console.log(`Phone address: ${publicUrl}`);
-  console.log('Keep this terminal open. Open the address on your phone and pair it using a code from the laptop dashboard.');
+  console.log('Keep this terminal open.');
+  console.log('On the laptop dashboard: Settings → Show pairing QR, then scan it with this phone.');
+  console.log('The tunnel URL changes when you restart. Generate a new QR to pair again.');
   server = spawn(process.execPath, [serverPath], {
     stdio: 'inherit', env: { ...process.env, AGENTBRIDGE_PUBLIC_URL: publicUrl, AGENTBRIDGE_PORT: String(port) }
   });

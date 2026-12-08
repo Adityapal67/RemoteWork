@@ -49,6 +49,16 @@ try{
     await delay(100);
   }
   assert.ok(ready,'Server did not start');
+  const health=await fetch(`${local}/api/health`);
+  assert.equal(health.status,200);
+  const about=await health.json();
+  assert.equal(about.ok,true);
+  assert.equal(about.name,'agentbridge');
+  assert.match(String(about.version),/^\d+\.\d+\.\d+$/);
+  const home=await fetch(local);
+  const page=await home.text();
+  assert.match(page,/Connect this browser/);
+  assert.match(page,/inbox-token/);
   const token=readFileSync(join(dir,'token'),'utf8').trim();
   const localHeaders={Authorization:`Bearer ${token}`,Origin:local};
   const proxied=await fetch(`${local}/api/snapshot`,{headers:{Authorization:`Bearer ${token}`,'CF-Connecting-IP':'203.0.113.8'}});
