@@ -236,7 +236,22 @@ class Codex {
     });
   }
   send(msg){this.proc.stdin.write(JSON.stringify(msg)+'\n')}
-  call(method,params){const id=this.next++;return new Promise((resolve,reject)=>{this.pending.set(id,{resolve,reject});this.send({id,method,params})})}
+  call(method,params){
+    const id=this.next++;
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{
+        if(!this.pending.has(id))return;
+        this.pending.delete(id);
+        reject(Error(`${method} timed out`));
+      },30000);
+      this.pending.set(id,{
+        resolve:value=>{clearTimeout(timer);resolve(value)},
+        reject:error=>{clearTimeout(timer);reject(error)}
+      });
+      try{this.send({id,method,params})}
+      catch(error){clearTimeout(timer);this.pending.delete(id);reject(error)}
+    });
+  }
   stop(){try{this.proc?.kill('SIGTERM')}catch{}}
   async start(prompt){
     try{
