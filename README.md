@@ -2,6 +2,10 @@
 
 AgentBridge is a local Node.js companion for running coding agents on your computer and monitoring them from a browser on your laptop or paired phone. It does not host agents: it starts or attaches to local agent processes, stores session state locally, and serves a mobile friendly dashboard.
 
+License: MIT. Requires Node.js 22.13 or newer.
+
+Further reading: [architecture](docs/architecture.md), [HTTP API](docs/http-api.md), [security](docs/security.md), [configuration](docs/configuration.md), [changelog](CHANGELOG.md).
+
 ## How it works
 
 There are two ways to use agents through AgentBridge:
@@ -11,7 +15,7 @@ There are two ways to use agents through AgentBridge:
 
 The dashboard is served by the companion process and receives changes through a server-sent event stream. Session details, requests, devices, and activity are stored in SQLite on the laptop. The default state directory is `~/.agentbridge`; set `AGENTBRIDGE_STATE_DIR` to use another directory. A session heartbeat is updated while its agent connection is active.
 
-The server binds to `127.0.0.1`. For phone access, `npm run remote` starts a Cloudflare Quick Tunnel to that local server, or you can expose it privately with Tailscale Serve. The phone must pair before it can read session data or submit decisions. Pairing uses a single-use code that expires after five minutes; the browser receives a device cookie that lasts 30 days. The laptop access key is required to create pairing codes and revoke devices.
+The server binds to `127.0.0.1`. For phone access, `npm run remote` starts a Cloudflare Quick Tunnel to that local server, or you can expose it privately with Tailscale Serve. The phone must pair before it can read session data or submit decisions. Pairing uses a single-use code that expires after five minutes; the browser receives a device cookie that lasts 7 days and is rotated about once per day. The laptop access key is required to create pairing codes and revoke devices. Startup hides that key unless you pass `--show-token` or set `AGENTBRIDGE_SHOW_TOKEN=1`.
 
 `npm run setup` creates a random ntfy topic for attention notifications. Alerts are generic and link to the dashboard; subscribe to the topic in the ntfy phone app. Notifications are sent for structured approval requests and for terminal screens that appear to contain a permission prompt. Terminal prompt detection is heuristic.
 
@@ -49,7 +53,7 @@ npm run setup
 npm start
 ```
 
-Open the printed loopback URL on the laptop and enter the printed token. If you set a custom local key, the server does not print it. Select Codex or OpenCode, choose a project folder, enter a task, and start it. Keep the companion process running while you use the dashboard.
+Open the printed loopback URL on the laptop and enter the laptop access key. The generated token is stored in `~/.agentbridge/token`. Restart with `npm start -- --show-token` to print it. If you set a custom local key, the server does not print it. Select Codex or OpenCode, choose a project folder, enter a task, and start it. Keep the companion process running while you use the dashboard. Each Sessions card has a Stop control (`POST /api/sessions/:id/stop`). At most three live agent sessions may run at once.
 
 The dashboard has four tabs:
 
@@ -133,11 +137,29 @@ The phone shows the live TUI and lets you respond there; it does not turn intera
 | `npm run setup:cloudflared` | Download a supported `cloudflared` build |
 | `npm run cli:mobile -- ...` | Launch or attach to an interactive CLI through tmux |
 | `npm run codex:mobile -- ...` | Shortcut for the Codex terminal launcher |
+| `npm test` | Unit helpers plus pairing, stream, and terminal smokes |
+| `npm run test:unit` | Helper unit tests only |
 | `npm run smoke:pairing` | Check pairing, device cookie, and ntfy link behavior |
 | `npm run smoke:stream` | Check event replay, heartbeat, and restart reconciliation |
 | `npm run smoke:terminal` | Check CLI launch and terminal mirroring behavior |
 
-The default state directory is `~/.agentbridge`. Set `AGENTBRIDGE_STATE_DIR` to change it. The companion also reads `AGENTBRIDGE_PORT` (default `4317`), `AGENTBRIDGE_NTFY_TOPIC`, `AGENTBRIDGE_PUBLIC_URL`, and `AGENTBRIDGE_TMUX_SESSION`. `npm run setup` stores configuration in the state directory and creates a random ntfy topic if one does not already exist.
+The default state directory is `~/.agentbridge`. Set `AGENTBRIDGE_STATE_DIR` to change it. The companion also reads `AGENTBRIDGE_PORT` (default `4317`), `AGENTBRIDGE_NTFY_TOPIC`, `AGENTBRIDGE_PUBLIC_URL`, `AGENTBRIDGE_TMUX_SESSION`, and `AGENTBRIDGE_SHOW_TOKEN`. `npm run setup` stores configuration in the state directory and creates a random ntfy topic if one does not already exist.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Phone[Paired phone] --> Tunnel[Quick Tunnel or Tailscale]
+  Tunnel --> HTTP[AgentBridge :4317]
+  Laptop[Laptop browser] --> HTTP
+  HTTP --> SQLite[(SQLite)]
+  HTTP --> Codex[codex app-server]
+  HTTP --> OpenCode[opencode serve]
+  HTTP --> Tmux[tmux]
+  HTTP --> Ntfy[ntfy.sh]
+```
+
+The dashboard CSS and JS are separate same-origin files (`/ui.css`, `/ui.js`) so Content-Security-Policy can omit `unsafe-inline`. ntfy alerts are generic view links; they never POST an approval.
 
 ## Current limits
 
