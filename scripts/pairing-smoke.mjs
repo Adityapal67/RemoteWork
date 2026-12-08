@@ -71,6 +71,14 @@ try{
   assert.match(cookie,/HttpOnly/);
   assert.match(cookie,/SameSite=Strict/);
   assert.match(cookie,/Secure/);
+  assert.match(cookie,/Max-Age=604800/);
+  const css=await fetch(`${local}/ui.css`);
+  assert.equal(css.status,200);
+  assert.match(css.headers.get('content-type')||'',/text\/css/);
+  const js=await fetch(`${local}/ui.js`);
+  assert.equal(js.status,200);
+  const csp=css.headers.get('content-security-policy')||'';
+  assert.doesNotMatch(csp,/unsafe-inline/);
   const sessionCookie=cookie.split(';')[0];
   const snapshot=await remote('/api/snapshot','GET',undefined,sessionCookie);
   assert.equal(snapshot.status,200);
