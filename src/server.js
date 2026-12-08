@@ -43,6 +43,7 @@ import { isUnsafeSessionName, parseTmuxSessions, tmux } from './lib/tmux.js';
 import { clipEventDetail } from './lib/event-clip.js';
 import { shouldIgnoreDisconnect } from './lib/session-state.js';
 import { healthPayload } from './lib/health.js';
+import { clientInfo } from './lib/package-info.js';
 import { pruneEvents } from './lib/prune-events.js';
 import { inspectProjectPath } from './lib/project-path.js';
 import { matchUuidAction, isTerminalPath } from './lib/route.js';
@@ -254,9 +255,11 @@ function openEventStream(req, res, url) {
   res.on('error', cleanup);
 }
 const { html, css: uiCss, js: uiJs, manifest, icon } = loadUiAssets();
+const appInfo = clientInfo();
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders }); res.end(html); return; }
+  if (url.pathname === '/api/health' && req.method === 'GET') return respond(res, 200, healthPayload({ ntfyConfigured: !!notificationTopic, publicUrl, activeSessions: sessions.size, maxLiveSessions: MAX_LIVE_SESSIONS, name: appInfo.name, version: appInfo.version }));
   if (url.pathname === '/ui.css' && req.method === 'GET') return serveAsset(res, uiCss, 'text/css; charset=utf-8', assetCacheHeaders(uiCss, 'text/css; charset=utf-8'), req);
   if (url.pathname === '/ui.js' && req.method === 'GET') return serveAsset(res, uiJs, 'text/javascript; charset=utf-8', assetCacheHeaders(uiJs, 'text/javascript; charset=utf-8'), req);
   if (url.pathname === '/manifest.webmanifest' && req.method === 'GET') return serveAsset(res, manifest, 'application/manifest+json', assetCacheHeaders(manifest, 'application/manifest+json'), req);
@@ -308,7 +311,6 @@ const server = createServer(async (req, res) => {
       return respond(res, 200, { code, phoneUrl, qr, expiresInSeconds: 300 });
     }
     if (url.pathname === '/api/devices' && req.method === 'GET') return respond(res, 200, db.prepare('SELECT id,created,last_seen,revoked FROM devices ORDER BY created DESC').all());
-    if (url.pathname === '/api/health' && req.method === 'GET') return respond(res, 200, healthPayload({ ntfyConfigured: !!notificationTopic, publicUrl, activeSessions: sessions.size, maxLiveSessions: MAX_LIVE_SESSIONS }));
     if (url.pathname === '/api/notifications' && req.method === 'GET') return respond(res, 200, { subscribeUrl: ntfySubscribeUrl(notificationBase, notificationTopic) });
     if (url.pathname === '/api/notifications/test' && req.method === 'POST') {
       if (!notificationTopic) return respond(res, 409, { error: 'ntfy is not configured' });
@@ -423,7 +425,8 @@ server.listen(port, '127.0.0.1', () => console.log(startupBanner({
   url: `http://127.0.0.1:${port}`,
   token,
   customized: !!config.localKeyCustomized,
-  showToken
+  showToken,
+  version: appInfo.version
 })));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
   for (const res of sseClients) { try { res.end(); } catch {} }
