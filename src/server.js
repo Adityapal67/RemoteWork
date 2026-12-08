@@ -18,6 +18,7 @@ if (!existsSync(tokenPath)) writeFileSync(tokenPath, randomBytes(32).toString('h
 const token = readFileSync(tokenPath, 'utf8').trim();
 const db = new DatabaseSync(join(dir, 'state.sqlite'));
 db.exec(`PRAGMA journal_mode=WAL;
+PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, cwd TEXT, thread_id TEXT, state TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, kind TEXT, detail TEXT, time TEXT);
 CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, session_id TEXT, method TEXT, detail TEXT, state TEXT, time TEXT);
