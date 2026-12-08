@@ -69,7 +69,9 @@ try {
   assert.equal(input.status, 200, 'text input accepted');
   const alias = await (await fetch(`${base}/api/codex-cli`, { headers })).json();
   assert.equal(alias.session, session, 'legacy endpoint resolves the active session');
-  const badKey = await fetch(`${base}/api/terminal/key`, { method: 'POST', headers, body: JSON.stringify({ key: 'C-c' }) });
+  const interrupt = await fetch(`${base}/api/terminal/key`, { method: 'POST', headers, body: JSON.stringify({ key: 'C-c' }) });
+  assert.equal(interrupt.status, 200, 'Ctrl-C accepted');
+  const badKey = await fetch(`${base}/api/terminal/key`, { method: 'POST', headers, body: JSON.stringify({ key: 'C-x' }) });
   assert.equal(badKey.status, 400, 'unknown key rejected');
 
   console.log('CLI mirror smoke passed: launcher resolution, agent detection, capture, keys, and text input.');
