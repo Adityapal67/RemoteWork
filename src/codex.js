@@ -8,33 +8,44 @@ import { rememberItem } from './lib/item-cache.js';
 import { clientInfo } from './lib/package-info.js';
 import { isBusySessionState } from './lib/session-state.js';
 import { MESSAGE_CLIP_LIMIT, RPC_TIMEOUT_MS } from './lib/constants.js';
+import { stopChild } from './lib/process-kill.js';
+import { clipDiagnostic } from './lib/diagnostic.js';
 
 export class Codex {
-  constructor(sid, cwd, host) {
+  constructor(sid, cwd, host, spawnFn = spawn) {
     this.sid = sid;
     this.cwd = cwd;
     this.host = host;
+    this.spawnFn = spawnFn;
     this.next = 1;
     this.pending = new Map();
     this.items = new Map();
     this.busy = false;
     this.lastMessage = '';
-    this.proc = spawn('codex', ['app-server'], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
-    readline.createInterface({ input: this.proc.stdout }).on('line', line => this.receive(line));
-    this.proc.stderr.on('data', data => host.event(sid, 'diagnostic', data.toString()));
-    this.proc.on('error', err => {
-      host.sessions.delete(sid);
-      host.db.prepare('UPDATE sessions SET heartbeat=NULL WHERE id=?').run(sid);
-      host.state(sid, 'failed', err.message);
+    this.proc = null;
+  }
+
+  attachProcess() {
+    if (this.proc) return this.proc;
+    const proc = this.spawnFn('codex', ['app-server'], { cwd: this.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.proc = proc;
+    readline.createInterface({ input: proc.stdout }).on('line', line => this.receive(line));
+    proc.stderr.on('data', data => this.host.event(this.sid, 'diagnostic', clipDiagnostic(data.toString())));
+    proc.on('error', err => {
+      this.host.sessions.delete(this.sid);
+      this.host.db.prepare('UPDATE sessions SET heartbeat=NULL WHERE id=?').run(this.sid);
+      this.host.state(this.sid, 'failed', err.message);
     });
-    this.proc.on('exit', code => {
+    proc.on('exit', code => {
       this.busy = false;
-      for (const [id, pending] of host.live) if (pending.client === this) host.unavailable(id);
+      this.proc = null;
+      for (const [id, pending] of this.host.live) if (pending.client === this) this.host.unavailable(id);
       for (const pending of this.pending.values()) pending.reject(Error('Codex exited'));
       this.pending.clear();
-      host.sessions.delete(sid);
-      host.state(sid, 'disconnected', `Codex exited (${code})`);
+      this.host.sessions.delete(this.sid);
+      this.host.state(this.sid, 'disconnected', `Codex exited (${code})`);
     });
+    return proc;
   }
 
   send(msg) {
@@ -59,10 +70,12 @@ export class Codex {
   }
 
   stop() {
-    try { this.proc?.kill('SIGTERM'); } catch {}
+    this.busy = false;
+    stopChild(this.proc);
   }
 
   async start(prompt) {
+    this.attachProcess();
     try {
       await this.call('initialize', { clientInfo: clientInfo(), capabilities: { experimentalApi: true } });
       this.send({ method: 'initialized' });
@@ -76,6 +89,7 @@ export class Codex {
     } catch (error) {
       this.busy = false;
       this.stop();
+      this.host.sessions.delete(this.sid);
       throw error;
     }
   }
