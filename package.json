@@ -2,7 +2,7 @@
   "name": "agentbridge",
   "version": "0.4.0",
   "type": "module",
-  "description": "Local companion for Codex, OpenCode, and interactive CLIs with a paired-phone dashboard",
+  "description": "Approve Codex and OpenCode from a laptop or paired phone. Agents, keys, and files stay on your computer.",
   "license": "MIT",
   "bin": {
     "agentbridge": "src/cli.js"

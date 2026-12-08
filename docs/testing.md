@@ -8,7 +8,7 @@ npm run smoke:terminal   # needs tmux
 npm test                 # all of the above
 ```
 
-Unit tests are Node assert scripts in `scripts/lib/*.test.mjs`. They import helpers from `src/lib/` and do not start Codex or OpenCode.
+Unit tests are Node assert scripts in `scripts/lib/*.test.mjs`. They import helpers from `src/lib/` and do not start Codex or OpenCode. `cli-bin.test.mjs` runs `src/cli.js --version` and `help`.
 
 Pairing smoke starts the companion on a random loopback port and checks:
 

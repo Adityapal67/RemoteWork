@@ -3,7 +3,7 @@
   <rect x="72" y="72" width="160" height="160" rx="36" fill="#5eead4"/>
   <path d="M112 176l28-52 24 36 12-18 20 34" fill="none" stroke="#0a1016" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="272" y="150" fill="#f3f7f9" font-family="ui-sans-serif, system-ui, sans-serif" font-size="72" font-weight="700">AgentBridge</text>
-  <text x="272" y="214" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="32">Local companion for Codex, OpenCode, and tmux</text>
+  <text x="272" y="214" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="32">Approve agents from a laptop or paired phone</text>
   <text x="72" y="360" fill="#5eead4" font-family="ui-sans-serif, system-ui, sans-serif" font-size="28">Loopback dashboard</text>
   <text x="72" y="420" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="24">Paired phone access over a tunnel you start</text>
   <text x="72" y="480" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="24">Approvals stay on the laptop; ntfy only opens the inbox</text>

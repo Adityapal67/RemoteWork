@@ -9,6 +9,7 @@ AgentBridge is a local Node.js companion (not a hosted backend). Agent processes
 - OpenCode adapter (`src/opencode.js`) starts `opencode serve` on loopback
 - tmux CLI mirror (`src/cli-terminal.js`) does not turn TUI prompts into structured cards
 - Dashboard is static HTML/CSS/JS (`src/ui.html`, `src/ui.css`, `src/ui.js`) with CSP `script-src 'self'`
+- Product CLI is `src/cli.js` (`agentbridge help|setup|doctor|start|remote`)
 - Pairing: single-use code → HttpOnly device cookie; laptop Bearer is loopback-only
 - ntfy sends a generic view link; GET and notification preview never approve
 

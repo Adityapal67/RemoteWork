@@ -2,6 +2,11 @@
 
 ## 0.4.0
 
+- Product CLI: `help`, `--version`, first-run copy, and formatted `doctor` / `setup` output
+- Dashboard onboarding: connect the laptop key from Inbox, empty-state actions, version in Settings
+- Public `/api/health` reports name and version; startup banner prints next steps
+- README leads with a two-minute start path
+
 - Stop live sessions with SIGTERM then SIGKILL; drop the session slot on start failure
 - Spawn Codex only when a task starts
 - OpenCode follow-ups fail on API errors; permissions are tracked once; unavailable no longer clobbers in-flight decisions
