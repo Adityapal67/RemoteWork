@@ -237,15 +237,21 @@ class Codex {
   }
   send(msg){this.proc.stdin.write(JSON.stringify(msg)+'\n')}
   call(method,params){const id=this.next++;return new Promise((resolve,reject)=>{this.pending.set(id,{resolve,reject});this.send({id,method,params})})}
+  stop(){try{this.proc?.kill('SIGTERM')}catch{}}
   async start(prompt){
-    await this.call('initialize',{clientInfo:{name:'agentbridge',version:'0.1.0'},capabilities:{experimentalApi:true}});
-    this.send({method:'initialized'});
-    const result=await this.call('thread/start',{cwd:this.cwd});
-    const threadId=result.thread?.id;
-    if(!threadId)throw Error('No Codex thread ID');
-    db.prepare('UPDATE sessions SET thread_id=? WHERE id=?').run(threadId,this.sid);
-    state(this.sid,'working','Thread started');
-    await this.call('turn/start',{threadId,input:[{type:'text',text:prompt}]});
+    try{
+      await this.call('initialize',{clientInfo:{name:'agentbridge',version:'0.1.0'},capabilities:{experimentalApi:true}});
+      this.send({method:'initialized'});
+      const result=await this.call('thread/start',{cwd:this.cwd});
+      const threadId=result.thread?.id;
+      if(!threadId)throw Error('No Codex thread ID');
+      db.prepare('UPDATE sessions SET thread_id=? WHERE id=?').run(threadId,this.sid);
+      state(this.sid,'working','Thread started');
+      await this.call('turn/start',{threadId,input:[{type:'text',text:prompt}]});
+    }catch(error){
+      this.stop();
+      throw error;
+    }
   }
   async followUp(prompt){
     const session=db.prepare('SELECT thread_id,state FROM sessions WHERE id=?').get(this.sid);
