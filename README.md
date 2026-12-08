@@ -133,6 +133,7 @@ The phone shows the live TUI and lets you respond there; it does not turn intera
 | `npm run setup:cloudflared` | Download a supported `cloudflared` build |
 | `npm run cli:mobile -- ...` | Launch or attach to an interactive CLI through tmux |
 | `npm run codex:mobile -- ...` | Shortcut for the Codex terminal launcher |
+| `npm test` | Run pairing, stream, and terminal smoke scripts |
 | `npm run smoke:pairing` | Check pairing, device cookie, and ntfy link behavior |
 | `npm run smoke:stream` | Check event replay, heartbeat, and restart reconciliation |
 | `npm run smoke:terminal` | Check CLI launch and terminal mirroring behavior |
