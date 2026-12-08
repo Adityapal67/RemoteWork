@@ -14,12 +14,18 @@ export function respond(res, code, data, extraHeaders) {
   res.end(JSON.stringify(data));
 }
 
-export function serveAsset(res, body, type, extraHeaders = {}) {
-  res.writeHead(200, {
+export function serveAsset(res, body, type, extraHeaders = {}, req) {
+  const headers = {
     'Content-Type': type,
-    'Cache-Control': 'no-store',
+    'Cache-Control': extraHeaders['Cache-Control'] || 'no-store',
     ...SECURITY_HEADERS,
     ...extraHeaders
-  });
+  };
+  if (headers.ETag && req?.headers?.['if-none-match'] === headers.ETag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  res.writeHead(200, headers);
   res.end(body);
 }

@@ -1,7 +1,7 @@
 const localHost=/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 const rememberKey='agentbridge-remember-key';
 const tokenStore=()=>localHost&&localStorage.getItem(rememberKey)==='1'?localStorage:sessionStorage;
-let token=localStorage.getItem('agentbridge-token')||sessionStorage.getItem('agentbridge-token')||'';
+let token=(localHost&&localStorage.getItem(rememberKey)==='1'?localStorage.getItem('agentbridge-token'):sessionStorage.getItem('agentbridge-token'))||'';
 let cursor=null,streamAbort=null,reconnectDelay=1000,clockSkew=0,beats={},refreshTimer=null;
 let activeTab='inbox',connected=false,seenAuthWarning=false,terminalLoaded=false;
 const pageParams=new URLSearchParams(location.search);
@@ -336,7 +336,8 @@ async function refreshDevices(){
     for(const device of devices){
       const row=div('device');
       const info=el('div','');
-      info.append(el('div',device.revoked?'Revoked':'Active'),el('code',''));info.lastChild.textContent=`${device.id.slice(0,8)} · ${new Date(device.created).toLocaleDateString()}`;
+      const seen=device.last_seen?` · seen ${new Date(device.last_seen).toLocaleString()}`:'';
+      info.append(el('div',device.revoked?'Revoked':'Active'),el('code',''));info.lastChild.textContent=`${device.id.slice(0,8)} · ${new Date(device.created).toLocaleDateString()}${seen}`;
       row.append(info);
       if(!device.revoked&&token)row.append(button('Revoke','danger small',async()=>{
         try{await api(`/api/devices/${device.id}/revoke`,'POST',{});notice('Device revoked.');refreshDevices()}
@@ -356,7 +357,7 @@ async function pairFromLink(){
 }
 $('#token').value=token;
 $('#remember-key-row').hidden=!localHost;
-$('#remember-key').checked=localHost&&(localStorage.getItem(rememberKey)==='1'||Boolean(localStorage.getItem('agentbridge-token')));
+$('#remember-key').checked=localHost&&localStorage.getItem(rememberKey)==='1';
 function updatePairingVisibility(){$('#pair-code').hidden=!token}
 updatePairingVisibility();
 $('#connect').onclick=()=>{
