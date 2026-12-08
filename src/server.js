@@ -44,11 +44,18 @@ if (!columns('sessions').has('provider')) {
 if (!columns('sessions').has('heartbeat')) {
   db.exec('ALTER TABLE sessions ADD COLUMN heartbeat TEXT');
 }
+if (!columns('devices').has('last_seen')) {
+  db.exec('ALTER TABLE devices ADD COLUMN last_seen TEXT');
+}
 const live = new Map();
 const sessions = new Map();
 const MAX_LIVE_SESSIONS = 3;
 const sseClients = new Set();
 const stamp = () => new Date().toISOString();
+const insertPendingRequest = (id, sid, method, detail) => runImmediate(db, () => {
+  db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?)').run(id, sid, method, detail, 'pending', stamp());
+  db.prepare('INSERT INTO outbox(id,request_id,next_try) VALUES (?,?,?)').run(randomUUID(), id, Date.now());
+});
 const callbacks = {
   event,
   state,
@@ -61,34 +68,19 @@ const callbacks = {
     if (record) event(record.session_id,'request','A pending request became unavailable because its agent connection ended.');
   },
   approval: (id,sid,method,detail,client,nativeId) => {
-    db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?)').run(id,sid,method,JSON.stringify(detail),'pending',stamp());
-    db.prepare('INSERT INTO outbox(id,request_id,next_try) VALUES (?,?,?)').run(randomUUID(),id,Date.now());
+    insertPendingRequest(id,sid,method,JSON.stringify(detail));
     live.set(id,{client,nativeId});
     state(sid,'approval','Approval requested');
   }
 };
-const hash = value => createHash('sha256').update(value).digest('hex');
 function readJsonFile(path, fallback) {
   try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; }
-}
-function parseHttpUrl(value) {
-  if (!value || /[\r\n]/.test(value)) return '';
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? value.replace(/\/$/, '') : '';
-  } catch { return ''; }
 }
 const configPath=join(dir,'config.json');
 const config=existsSync(configPath)?readJsonFile(configPath, {}):{};
 const notificationTopic = process.env.AGENTBRIDGE_NTFY_TOPIC || config.ntfyTopic || '';
 let lastTestNotificationAt=0;
 const pairFailuresByIp=new Map();
-function clientIp(req){
-  const cf=String(req.headers['cf-connecting-ip']||'').trim();
-  if(cf)return cf;
-  const forwarded=String(req.headers['x-forwarded-for']||'').split(',')[0].trim();
-  return forwarded||req.socket.remoteAddress||'unknown';
-}
 const savedPublicUrl=parseHttpUrl(config.publicUrl||'');
 const envPublicUrl=parseHttpUrl(process.env.AGENTBRIDGE_PUBLIC_URL||'');
 const publicUrl=envPublicUrl || (/(?:^|\.)trycloudflare\.com$/i.test(savedPublicUrl ? new URL(savedPublicUrl).hostname : '') ? '' : savedPublicUrl);
@@ -107,6 +99,8 @@ function publishNotification(title, body, click) {
   return new Promise((resolve, reject) => {
     const headers={Title:title,Priority:'high','Content-Length':Buffer.byteLength(body)};
     if(click)headers.Click=click;
+    const actions=ntfyActions(click);
+    if(actions)headers.Actions=actions;
     const request=httpsRequest(`https://ntfy.sh/${encodeURIComponent(notificationTopic)}`,{
       method:'POST',family:4,timeout:10000,headers
     },response=>{
@@ -164,7 +158,7 @@ async function checkTerminalAttention() {
   if (isPrompt && !cliTerminal.lastPrompt && !cliTerminal.sending && Date.now()>=cliTerminal.nextNotifyAt && notificationTopic) {
     cliTerminal.sending = true;
     try {
-      await publishNotification(`${view.label} may need attention`,`Open AgentBridge to view the live ${view.label} terminal and respond.`,publicUrl?`${publicUrl.replace(/\/$/,'')}/?terminal=1`:null);
+      await publishNotification(`${view.label} may need attention`,`Open AgentBridge to view the live ${view.label} terminal and respond.`,dashboardClickUrl(publicUrl,{terminal:true}));
       cliTerminal.lastPrompt = true;
     } catch { cliTerminal.nextNotifyAt = Date.now()+15000; }
     finally { cliTerminal.sending = false; }
@@ -177,7 +171,7 @@ async function sendNotifications() {
   for (const row of rows) {
     if (row.state !== 'pending') { db.prepare('UPDATE outbox SET sent=1 WHERE id=?').run(row.id); continue; }
     try {
-      await publishNotification('AgentBridge needs attention','An agent is waiting for approval. Open AgentBridge to review.',publicUrl?`${publicUrl.replace(/\/$/,'')}/?request=${row.request_id}`:null);
+      await publishNotification('AgentBridge needs attention','An agent is waiting for approval. Open AgentBridge to review.',dashboardClickUrl(publicUrl,{requestId:row.request_id}));
       db.prepare('UPDATE outbox SET sent=1 WHERE id=?').run(row.id);
     } catch {
       const attempts = row.attempts + 1;
