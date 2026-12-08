@@ -411,7 +411,11 @@ const server=createServer(async(req,res)=>{
       cursor:Number(db.prepare('SELECT COALESCE(MAX(id),0) AS c FROM events').get().c),
       serverTime:stamp(),
       sessions:db.prepare('SELECT * FROM sessions ORDER BY updated DESC').all(),
-      requests:db.prepare("SELECT * FROM requests WHERE state IN ('pending','unknown') ORDER BY time DESC").all().map(r=>({...r,detail:JSON.parse(r.detail)})),
+      requests:db.prepare("SELECT * FROM requests WHERE state IN ('pending','unknown') ORDER BY time DESC").all().map(r=>{
+        let detail=r.detail;
+        try{detail=JSON.parse(r.detail)}catch{detail={raw:String(r.detail||'')}}
+        return {...r,detail};
+      }),
       events:db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 80').all()});
     if(url.pathname==='/api/sessions'&&req.method==='POST'){
       const input=await readBody(req),cwd=normalizeProjectPath(input.cwd);
