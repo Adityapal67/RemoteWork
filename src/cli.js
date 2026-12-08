@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { commandExists, cloudflaredHint, findCloudflared, isWindows, platformName } from './platform.js';
+import { spawnSync } from 'node:child_process';
 import readline from 'node:readline';
 
 const dir=process.env.AGENTBRIDGE_STATE_DIR||join(homedir(),'.agentbridge');
@@ -44,6 +45,11 @@ function readHidden(prompt){
     process.stdin.on('keypress',onKey);
   });
 }
+function commandVersion(command, args=['--version']){
+  const result=spawnSync(command,args,{encoding:'utf8',timeout:4000});
+  const text=`${result.stdout||''}${result.stderr||''}`.trim().split('\n')[0];
+  return text?text.slice(0,120):'';
+}
 if(cmd==='setup'){
   const args=process.argv.slice(3);
   const setLocalKey=args.includes('--local-key');
@@ -70,10 +76,18 @@ if(cmd==='setup'){
   for(const name of ['codex','opencode','claude','gemini','aider','tmux']){
     let state=commandExists(name)?'available':'missing';
     if(!commandExists(name)&&name==='tmux'&&isWindows)state+=' (interactive mirror needs WSL)';
+    else if(commandExists(name)){
+      const version=commandVersion(name,name==='tmux'?['-V']:['--version']);
+      if(version)state+=` ${version}`;
+    }
     console.log(name.padEnd(10),state);
   }
   const tunnel=findCloudflared(fileURLToPath(new URL('..',import.meta.url)));
   console.log('cloudflared',tunnel||'missing');
+  if(tunnel){
+    const version=commandVersion(tunnel);
+    if(version)console.log('           ',version);
+  }
   if(!tunnel)console.log(cloudflaredHint());
   console.log('Tailscale ',commandExists('tailscale')?'available':'not installed here (optional)');
   console.log('ntfy topic',config.ntfyTopic?'configured':'missing');
