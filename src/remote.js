@@ -27,7 +27,9 @@ const timeout = setTimeout(() => {
   if (!started) {
     console.error('Cloudflare did not provide a tunnel URL within 45 seconds.');
     tunnel.kill('SIGTERM');
+    server?.kill('SIGTERM');
     process.exitCode = 1;
+    setTimeout(() => process.exit(1), 2000).unref();
   }
 }, 45000);
 
