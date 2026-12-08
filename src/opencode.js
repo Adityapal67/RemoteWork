@@ -1,18 +1,9 @@
 import spawn from 'cross-spawn';
-import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import readline from 'node:readline';
-
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const listener = createServer();
-    listener.once('error', reject);
-    listener.listen(0, '127.0.0.1', () => {
-      const port = listener.address().port;
-      listener.close(() => resolve(port));
-    });
-  });
-}
+import { freePort } from './lib/free-port.js';
+import { isOpenCodeBusy, isOpenCodeIdle, opencodeReply } from './lib/opencode-busy.js';
+import { openCodeAuthHeader, parseOpenCodePassword, parseSseDataLine } from './lib/opencode-auth.js';
 
 export class OpenCode {
   constructor(sessionId, cwd, callbacks) {
@@ -28,7 +19,7 @@ export class OpenCode {
   async request(path, method = 'GET', body) {
     const response = await fetch(this.base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(`opencode:${this.password}`).toString('base64') },
+      headers: { 'Content-Type': 'application/json', Authorization: openCodeAuthHeader(this.password) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(10000)
     });
@@ -52,8 +43,8 @@ export class OpenCode {
         error ? reject(error) : resolve(value);
       };
       readline.createInterface({ input: this.process.stdout }).on('line', line => {
-        const match = /^server password (.+)$/.exec(line);
-        if (match) finish(null, match[1]);
+        const password = parseOpenCodePassword(line);
+        if (password) finish(null, password);
       });
       this.process.once('exit', () => finish(Error('OpenCode exited before authentication')));
       timer = setTimeout(() => finish(Error('OpenCode did not provide a server password')), 10000);
@@ -111,7 +102,7 @@ export class OpenCode {
     try {
       const session = await this.request(`/api/session/${encodeURIComponent(this.nativeId)}`);
       const info = session.data;
-      if (info?.time?.busy && (!info.time.idle || info.time.busy > info.time.idle)) {
+      if (isOpenCodeBusy(info)) {
         throw Error('Session is busy or unavailable');
       }
     } catch (error) {
@@ -149,7 +140,7 @@ export class OpenCode {
       }
     }
     const info = session.data;
-    if (!pending.size && info?.time?.idle && (!info.time.busy || info.time.idle >= info.time.busy)) {
+    if (!pending.size && isOpenCodeIdle(info)) {
       this.busy = false;
       if (this.lastIdle !== info.time.idle) {
         this.lastIdle = info.time.idle;
@@ -163,7 +154,7 @@ export class OpenCode {
       this.watchAbort = new AbortController();
       try {
         const response = await fetch(this.base + '/api/event', {
-          headers: { Authorization: 'Basic ' + Buffer.from(`opencode:${this.password}`).toString('base64') },
+          headers: { Authorization: openCodeAuthHeader(this.password) },
           signal: this.watchAbort.signal
         });
         if (!response.ok || !response.body) throw Error(`Event stream ${response.status}`);
@@ -178,8 +169,8 @@ export class OpenCode {
           while ((boundary = buffer.indexOf('\n\n')) >= 0) {
             const chunk = buffer.slice(0, boundary);
             buffer = buffer.slice(boundary + 2);
-            const line = chunk.split('\n').find(part => part.startsWith('data:'));
-            if (line) try { this.onEvent(JSON.parse(line.slice(5).trim())); } catch {}
+            const parsed = parseSseDataLine(chunk);
+            if (parsed) this.onEvent(parsed);
           }
         }
       } catch (error) {
@@ -213,9 +204,7 @@ export class OpenCode {
   }
 
   async decide(nativeRequestId, decision) {
-    await this.request(`/api/session/${encodeURIComponent(this.nativeId)}/permission/${encodeURIComponent(nativeRequestId)}/reply`, 'POST', {
-      decision: decision === 'approve' ? 'once' : 'reject'
-    });
+    await this.request(`/api/session/${encodeURIComponent(this.nativeId)}/permission/${encodeURIComponent(nativeRequestId)}/reply`, 'POST', opencodeReply(decision));
     this.pending.delete(nativeRequestId);
   }
 }
