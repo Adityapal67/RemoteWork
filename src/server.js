@@ -47,6 +47,9 @@ if (!columns('sessions').has('heartbeat')) {
 if (!columns('devices').has('last_seen')) {
   db.exec('ALTER TABLE devices ADD COLUMN last_seen TEXT');
 }
+if (!columns('devices').has('rotated')) {
+  db.exec('ALTER TABLE devices ADD COLUMN rotated TEXT');
+}
 const live = new Map();
 const sessions = new Map();
 const MAX_LIVE_SESSIONS = 3;
@@ -337,38 +340,40 @@ class Codex {
     }
   }
 }
-const securityHeaders = {
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-};
-function respond(res,code,data){res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store',...securityHeaders});res.end(JSON.stringify(data))}
+const securityHeaders = SECURITY_HEADERS;
+function respond(res,code,data,extraHeaders){res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store',...securityHeaders,...(extraHeaders||{})});res.end(JSON.stringify(data))}
 async function readBody(req){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16384)throw Error('Body too large')}if(!raw)throw Error('JSON body required');return JSON.parse(raw)}
 const html=readFileSync(new URL('./ui.html',import.meta.url),'utf8');
-const authCookie = req => /(?:^|; )agentbridge=([a-f0-9]+)/.exec(req.headers.cookie||'')?.[1];
-const isLoopback = req => ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-const isForwarded = req => Boolean(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['x-forwarded-proto'] || req.headers['x-real-ip']);
-const localAccess = req => isLoopback(req) && !isForwarded(req) && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host||'');
+const uiCss=readFileSync(new URL('./ui.css',import.meta.url),'utf8');
+const uiJs=readFileSync(new URL('./ui.js',import.meta.url),'utf8');
+function serveAsset(res, body, type) {
+  res.writeHead(200, {'Content-Type': type, 'Cache-Control': 'no-store', ...securityHeaders});
+  res.end(body);
+}
 function bearerMatches(header) {
   if (!header?.startsWith('Bearer ')) return false;
   const given = Buffer.from(hash(header.slice(7)), 'hex');
   const expected = Buffer.from(hash(token), 'hex');
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
+function findDevice(req) {
+  const secret=parseAuthCookie(req.headers.cookie);
+  if(!secret) return null;
+  const row=db.prepare('SELECT id,created,last_seen,rotated FROM devices WHERE secret_hash=? AND revoked=0').get(hash(secret));
+  if(!row) return null;
+  return { ...row, secret };
+}
+function maybeRotateCookie(req, res, device) {
+  if(!device || !shouldRotateDevice(device.rotated || device.created)) return null;
+  const secret=randomBytes(32).toString('hex');
+  const now=stamp();
+  db.prepare('UPDATE devices SET secret_hash=?, last_seen=?, rotated=? WHERE id=?').run(hash(secret), now, now, device.id);
+  res.setHeader('Set-Cookie', deviceCookieHeader(secret, { secure: !localAccess(req) }));
+  return secret;
+}
 function authenticated(req) {
   if(bearerMatches(req.headers.authorization) && localAccess(req)) return true;
-  const secret=authCookie(req);
-  if(!secret) return false;
-  const digest=hash(secret);
-  return !!db.prepare('SELECT id FROM devices WHERE secret_hash=? AND revoked=0').get(digest);
-}
-function validOrigin(req) {
-  const origin=req.headers.origin;
-  if(!origin) return false;
-  const host=req.headers.host;
-  const expected=`${localAccess(req)?'http':'https'}://${host}`;
-  return origin===expected;
+  return !!findDevice(req);
 }
 function openEventStream(req,res,url) {
   res.writeHead(200,{
@@ -409,6 +414,8 @@ function openEventStream(req,res,url) {
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',...securityHeaders});res.end(html);return}
+  if(url.pathname==='/ui.css'&&req.method==='GET')return serveAsset(res,uiCss,'text/css; charset=utf-8');
+  if(url.pathname==='/ui.js'&&req.method==='GET')return serveAsset(res,uiJs,'text/javascript; charset=utf-8');
   if(url.pathname==='/api/pair'&&req.method==='POST'){
     if(!validOrigin(req))return respond(res,403,{error:'Invalid origin'});
     try {
@@ -428,12 +435,18 @@ const server=createServer(async(req,res)=>{
       }
       db.prepare('DELETE FROM pairings WHERE code_hash=?').run(key);
       const secret=randomBytes(32).toString('hex');
-      db.prepare('INSERT INTO devices(id,secret_hash,created) VALUES (?,?,?)').run(randomUUID(),hash(secret),stamp());
-      res.setHeader('Set-Cookie',`agentbridge=${secret}; HttpOnly; SameSite=Strict; Path=/; ${localAccess(req)?'':'Secure; ' }Max-Age=2592000`);
+      const created=stamp();
+      db.prepare('INSERT INTO devices(id,secret_hash,created,last_seen,rotated) VALUES (?,?,?,?,?)').run(randomUUID(),hash(secret),created,created,created);
+      res.setHeader('Set-Cookie', deviceCookieHeader(secret, { secure: !localAccess(req) }));
       return respond(res,200,{paired:true});
     } catch(error){return respond(res,400,{error:error.message})}
   }
   if(!authenticated(req))return respond(res,401,{error:'Unauthorized'});
+  const device=findDevice(req);
+  if(device){
+    maybeRotateCookie(req,res,device);
+    db.prepare('UPDATE devices SET last_seen=? WHERE id=?').run(stamp(),device.id);
+  }
   if(req.method==='POST'&&!validOrigin(req))return respond(res,403,{error:'Invalid origin'});
   if(url.pathname==='/api/events'&&req.method==='GET')return openEventStream(req,res,url);
   try{
@@ -466,14 +479,14 @@ const server=createServer(async(req,res)=>{
     if((url.pathname==='/api/terminal'||url.pathname==='/api/codex-cli')&&req.method==='GET')return respond(res,200,await terminalCapture());
     if((url.pathname==='/api/terminal/input'||url.pathname==='/api/codex-cli/input')&&req.method==='POST'){
       const input=await readBody(req),text=String(input.text||'');
-      if(!text||text.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text))return respond(res,400,{error:'Enter up to 1,000 printable characters'});
+      if(!isPrintableTerminalText(text))return respond(res,400,{error:'Enter up to 1,000 printable characters'});
       const {name}=await terminalTarget();
       if(!name||name.startsWith('-'))return respond(res,409,{error:'No monitored agent CLI session is available'});
       try{await tmux(['send-keys','-t',name,'-l','--',text]);return respond(res,200,{sent:true})}catch{return respond(res,409,{error:'No monitored agent CLI session is available'})}
     }
     if((url.pathname==='/api/terminal/key'||url.pathname==='/api/codex-cli/key')&&req.method==='POST'){
       const input=await readBody(req),key=String(input.key||'');
-      if(!['Enter','Escape','Tab','Space','Up','Down','Left','Right','PageUp','PageDown','Home','End','BSpace','C-c','C-d','C-l','y','n','1','2','3','4','5','6','7','8','9'].includes(key))return respond(res,400,{error:'Unsupported key'});
+      if(!isAllowedTerminalKey(key))return respond(res,400,{error:'Unsupported key'});
       const {name}=await terminalTarget();
       if(!name||name.startsWith('-'))return respond(res,409,{error:'No monitored agent CLI session is available'});
       try{await tmux(['send-keys','-t',name,key]);return respond(res,200,{sent:true})}catch{return respond(res,409,{error:'No monitored agent CLI session is available'})}
@@ -530,14 +543,17 @@ const server=createServer(async(req,res)=>{
       const record=db.prepare('SELECT method,detail FROM requests WHERE id=?').get(id);
       const question=record.method==='item/tool/requestUserInput';
       const opencode=record.method==='opencode/permission';
+      const unsupported=pending.unsupported||!isKnownApprovalMethod(record.method);
       if(question && (input.decision!=='answer' || typeof input.answers!=='object' || !input.answers))return respond(res,400,{error:'Answers required'});
       if(!question && input.decision==='answer')return respond(res,400,{error:'Choose approve or deny'});
+      if(unsupported && input.decision!=='deny')return respond(res,400,{error:'Unsupported requests can only be dismissed'});
       const claim=db.prepare("UPDATE requests SET state='dispatching' WHERE id=? AND state='pending'").run(id);
       if(!claim.changes)return respond(res,409,{error:'Already answered'});
       const sid=pending.client.sid||pending.client.sessionId;
       event(sid,'decision',`Decision submitted: ${input.decision}`);
       try{
         if(opencode) await pending.client.decide(pending.nativeId,input.decision);
+        else if(unsupported) pending.client.send({id:pending.rpcId,error:{code:-32601,message:`Unsupported request: ${record.method}`}});
         else pending.client.send({id:pending.rpcId,result:question?{answers:input.answers}:{decision:input.decision==='approve'?'accept':'decline'}});
         db.prepare('UPDATE requests SET state=? WHERE id=?').run(input.decision==='answer'?'answered':input.decision==='approve'?'approved':'denied',id);
         live.delete(id);state(sid,'working',`Decision delivered: ${input.decision}`);
@@ -552,7 +568,17 @@ const server=createServer(async(req,res)=>{
   }catch(err){respond(res,400,{error:err.message})}
 });
 const port=Number(process.env.AGENTBRIDGE_PORT||4317);
-server.listen(port,'127.0.0.1',()=>console.log(`AgentBridge http://127.0.0.1:${port}\n${config.localKeyCustomized?'Local key: configured':`Token: ${token}`}`));
+const showToken=shouldPrintLocalToken({
+  showFlag: process.argv.includes('--show-token'),
+  env: process.env,
+  customized: !!config.localKeyCustomized
+});
+server.listen(port,'127.0.0.1',()=>console.log(startupBanner({
+  url:`http://127.0.0.1:${port}`,
+  token,
+  customized:!!config.localKeyCustomized,
+  showToken
+})));
 for (const signal of ['SIGINT','SIGTERM']) process.on(signal, () => {
   for (const res of sseClients) { try { res.end(); } catch {} }
   sseClients.clear();
