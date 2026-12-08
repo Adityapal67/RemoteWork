@@ -135,6 +135,9 @@ small{font-size:12.5px;color:var(--muted)}
 .settings p{margin:6px 0 0;color:var(--muted);font-size:13px}
 .settings .field{display:grid;gap:6px;margin-top:12px}
 .settings .field > span{font-size:12.5px;color:var(--muted)}
+.settings .check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13.5px;color:var(--muted)}
+.settings .check input{width:auto;accent-color:var(--accent)}
+#tunnel-warning{margin-top:10px;font-size:12.5px}
 .pair-result{margin-top:10px;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
 .qr{display:block;width:240px;max-width:100%;height:auto;background:#fff;padding:8px;border-radius:12px;margin-top:12px}
 .subscribe{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:10px 14px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-weight:750;text-decoration:none}
