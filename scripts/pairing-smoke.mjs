@@ -81,6 +81,14 @@ try{
     limited=await remote('/api/pair','POST',{code:'deadbeefdeadbeefdeadbeef'});
   }
   assert.equal(limited.status,429,'pairing attempts are rate limited');
+  const distinct=await new Promise((resolve,reject)=>{
+    const payload=JSON.stringify({code:'deadbeefdeadbeefdeadbeef'});
+    const req=request({hostname:'127.0.0.1',port,path:'/api/pair',method:'POST',headers:{Host:'phone.example',Origin:'https://phone.example','Content-Type':'application/json','Content-Length':Buffer.byteLength(payload),'CF-Connecting-IP':'198.51.100.10'}},res=>{
+      let raw='';res.on('data',chunk=>{raw+=chunk});res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(raw)}));
+    });
+    req.on('error',reject);req.end(payload);
+  });
+  assert.equal(distinct.status,403,'rate limit is per client IP');
   const notifications=await remote('/api/notifications','GET',undefined,sessionCookie);
   assert.equal(notifications.status,200);
   assert.equal(notifications.body.subscribeUrl,`ntfy://ntfy.sh/${topic}?display=AgentBridge`);
