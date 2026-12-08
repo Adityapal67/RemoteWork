@@ -68,7 +68,13 @@ const configPath=join(dir,'config.json');
 const config=existsSync(configPath)?readJsonFile(configPath, {}):{};
 const notificationTopic = process.env.AGENTBRIDGE_NTFY_TOPIC || config.ntfyTopic || '';
 let lastTestNotificationAt=0;
-let pairFailures=[];
+const pairFailuresByIp=new Map();
+function clientIp(req){
+  const cf=String(req.headers['cf-connecting-ip']||'').trim();
+  if(cf)return cf;
+  const forwarded=String(req.headers['x-forwarded-for']||'').split(',')[0].trim();
+  return forwarded||req.socket.remoteAddress||'unknown';
+}
 const savedPublicUrl=parseHttpUrl(config.publicUrl||'');
 const envPublicUrl=parseHttpUrl(process.env.AGENTBRIDGE_PUBLIC_URL||'');
 const publicUrl=envPublicUrl || (/(?:^|\.)trycloudflare\.com$/i.test(savedPublicUrl ? new URL(savedPublicUrl).hostname : '') ? '' : savedPublicUrl);
@@ -340,13 +346,16 @@ const server=createServer(async(req,res)=>{
     try {
       const input=await readBody(req);
       const now=Date.now();
-      pairFailures=pairFailures.filter(time=>time>now-60000);
-      if(pairFailures.length>=8)return respond(res,429,{error:'Too many pairing attempts. Try again in a minute.'});
+      const ip=clientIp(req);
+      const recent=(pairFailuresByIp.get(ip)||[]).filter(time=>time>now-60000);
+      pairFailuresByIp.set(ip,recent);
+      if(recent.length>=8)return respond(res,429,{error:'Too many pairing attempts. Try again in a minute.'});
       const code=String(input.code||'');
       const key=hash(code);
       const row=db.prepare('SELECT expires FROM pairings WHERE code_hash=?').get(key);
       if(!row || row.expires<now){
-        pairFailures.push(now);
+        recent.push(now);
+        pairFailuresByIp.set(ip,recent);
         return respond(res,403,{error:'Invalid or expired code'});
       }
       db.prepare('DELETE FROM pairings WHERE code_hash=?').run(key);
