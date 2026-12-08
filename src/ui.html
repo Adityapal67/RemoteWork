@@ -362,15 +362,25 @@ function handleFrame(frame){let type='message',data='',id=null;for(const line of
 async function connectStream(){
   streamAbort?.abort();
   const controller=new AbortController();streamAbort=controller;
+  let retry=true;
   try{
     const headers={Accept:'text/event-stream'};if(token)headers.Authorization='Bearer '+token;
     const response=await fetch(`/api/events${cursor===null?'':`?cursor=${encodeURIComponent(cursor)}`}`,{headers,signal:controller.signal});
+    if(response.status===401||response.status===403){
+      retry=false;
+      connection(false);
+      $('#connection').textContent='Disconnected';
+      return;
+    }
     if(!response.ok||!response.body)throw Error(`Live stream failed (${response.status})`);
     reconnectDelay=1000;connection(true);
     const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
     while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);handleFrame(frame)}}
   }catch{}
-  finally{if(streamAbort!==controller)return;connection(false);reconnectDelay=Math.min(15000,reconnectDelay*1.7);setTimeout(()=>{if(streamAbort===controller)connectStream()},reconnectDelay)}
+  finally{
+    if(streamAbort!==controller||!retry)return;
+    connection(false);reconnectDelay=Math.min(15000,reconnectDelay*1.7);setTimeout(()=>{if(streamAbort===controller)connectStream()},reconnectDelay);
+  }
 }
 
 /* ---------- rendering ---------- */
