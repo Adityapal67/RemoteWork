@@ -1,20 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { statSync } from 'node:fs';
 import { commandExists, isWindows, normalizeProjectPath } from './platform.js';
+import { CLI_AGENTS } from './lib/cli-labels.js';
+import { isValidSessionName } from './lib/tmux.js';
+import { quoteShell } from './lib/shell-quote.js';
+import { defaultStateDir, ensureStateDir, statePaths } from './lib/state-dir.js';
+import { readJsonFileIfExists, writeJsonFile } from './lib/json-file.js';
 
 function fail(message) { console.error(`Error: ${message}`); process.exit(1); }
 
-const agents = {
-  codex: { command: 'codex', label: 'Codex' },
-  claude: { command: 'claude', label: 'Claude Code' },
-  opencode: { command: 'opencode', label: 'OpenCode' },
-  gemini: { command: 'gemini', label: 'Gemini CLI' },
-  aider: { command: 'aider', label: 'Aider' },
-  crush: { command: 'crush', label: 'Crush' },
-  goose: { command: 'goose', label: 'Goose' }
-};
+const agents = CLI_AGENTS;
 
 function usage() {
   console.log(`Usage: npm run cli:mobile -- [agent] [project-path] [-- extra args]
@@ -64,11 +59,10 @@ try { cwdStats = statSync(cwd); } catch { fail(`project folder does not exist: $
 if (!cwdStats.isDirectory()) fail(`project folder does not exist: ${cwd}`);
 
 const name = session || `agentbridge-${customCommand ? 'custom' : agent}`;
-if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)) fail('session name must start with a letter or number and may contain dashes and underscores');
+if (!isValidSessionName(name)) fail('session name must start with a letter or number and may contain dashes and underscores');
 
-const quote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 const command = customCommand
-  ? ['sh', '-lc', [customCommand, ...passthrough.map(quote)].join(' ')]
+  ? ['sh', '-lc', [customCommand, ...passthrough.map(quoteShell)].join(' ')]
   : [definition.command, ...passthrough];
 const resolved = { agent: customCommand ? 'custom' : agent, label: definition.label, session: name, cwd, command };
 
@@ -93,22 +87,20 @@ if (!exists) {
   if (created.status !== 0) process.exit(created.status || 1);
 }
 
-const stateDir = process.env.AGENTBRIDGE_STATE_DIR || join(homedir(), '.agentbridge');
-const metaPath = join(stateDir, 'cli.json');
-let savedMeta = null;
-try { savedMeta = JSON.parse(readFileSync(metaPath, 'utf8')); } catch {}
+const stateDir = ensureStateDir(defaultStateDir());
+const metaPath = statePaths(stateDir).cli;
+const savedMeta = readJsonFileIfExists(metaPath, null);
 if (!exists || savedMeta?.session !== name) {
   const inferredAgent = exists ? name.replace(/^agentbridge-/, '') : resolved.agent;
   const inferredLabel = exists ? (agents[inferredAgent]?.label || savedMeta?.label || 'Agent CLI') : definition.label;
-  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
-  writeFileSync(metaPath, JSON.stringify({
+  writeJsonFile(metaPath, {
     agent: inferredAgent,
     label: inferredLabel,
     session: name,
     cwd,
     command,
     started: new Date().toISOString()
-  }, null, 2), { mode: 0o600 });
+  });
 }
 
 const mouse = spawnSync('tmux', ['set-option', '-t', name, 'mouse', 'on'], { stdio: 'inherit' });
