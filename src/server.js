@@ -33,6 +33,7 @@ if (!columns('sessions').has('heartbeat')) {
 }
 const live = new Map();
 const sessions = new Map();
+const MAX_LIVE_SESSIONS = 3;
 const sseClients = new Set();
 const stamp = () => new Date().toISOString();
 const callbacks = {
@@ -375,7 +376,7 @@ const server=createServer(async(req,res)=>{
       return respond(res,200,{code,phoneUrl,qr,expiresInSeconds:300});
     }
     if(url.pathname==='/api/devices'&&req.method==='GET')return respond(res,200,db.prepare('SELECT id,created,revoked FROM devices ORDER BY created DESC').all());
-    if(url.pathname==='/api/health'&&req.method==='GET')return respond(res,200,{ok:true,ntfyConfigured:!!notificationTopic,publicUrl:publicUrl||null,activeSessions:sessions.size});
+    if(url.pathname==='/api/health'&&req.method==='GET')return respond(res,200,{ok:true,ntfyConfigured:!!notificationTopic,publicUrl:publicUrl||null,activeSessions:sessions.size,maxLiveSessions:MAX_LIVE_SESSIONS});
     if(url.pathname==='/api/notifications'&&req.method==='GET')return respond(res,200,{subscribeUrl:notificationTopic?`ntfy://ntfy.sh/${encodeURIComponent(notificationTopic)}?display=AgentBridge`:null});
     if(url.pathname==='/api/notifications/test'&&req.method==='POST'){
       if(!notificationTopic)return respond(res,409,{error:'ntfy is not configured'});
@@ -418,11 +419,20 @@ const server=createServer(async(req,res)=>{
       if(!String(input.cwd||'').trim()||!String(input.prompt||'').trim())return respond(res,400,{error:'Project path and task required'});
       let cwdStats; try { cwdStats=statSync(cwd); } catch { return respond(res,400,{error:'Project path and task required'}); }
       if(!cwdStats.isDirectory())return respond(res,400,{error:'Project path and task required'});
+      if(sessions.size>=MAX_LIVE_SESSIONS)return respond(res,429,{error:`At most ${MAX_LIVE_SESSIONS} live agent sessions at a time. Stop one first.`});
       const provider=input.provider==='opencode'?'opencode':'codex';
       const id=randomUUID();db.prepare('INSERT INTO sessions(id,cwd,thread_id,state,updated,provider,heartbeat) VALUES (?,?,?,?,?,?,?)').run(id,cwd,null,'starting',stamp(),provider,stamp());
       const client=provider==='opencode'?new OpenCode(id,cwd,callbacks):new Codex(id,cwd);sessions.set(id,client);
       client.start(input.prompt).catch(err=>state(id,'failed',err.message));
       return respond(res,202,{id});
+    }
+    const stop=/^\/api\/sessions\/([\da-f-]+)\/stop$/.exec(url.pathname);
+    if(stop&&req.method==='POST'){
+      const client=sessions.get(stop[1]);
+      if(!client)return respond(res,409,{error:'Session connection unavailable'});
+      if(typeof client.stop==='function')client.stop();
+      else try{(client.proc||client.process)?.kill('SIGTERM')}catch{}
+      return respond(res,200,{stopped:true});
     }
     const follow=/^\/api\/sessions\/([\da-f-]+)\/turn$/.exec(url.pathname);
     if(follow&&req.method==='POST'){

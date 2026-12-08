@@ -465,7 +465,14 @@ function renderSession(session){
   card.append(head,el('p',session.cwd));card.lastChild.className='path';
   const meta=div('meta');
   const health=el('small','');health.className='health';health.dataset.heartbeat=session.heartbeat||'';health.dataset.healthState=session.state;
-  meta.append(health);card.append(meta);
+  meta.append(health);
+  if(session.state!=='disconnected'){
+    meta.append(button('Stop','ghost small',async()=>{
+      try{await api(`/api/sessions/${session.id}/stop`,'POST',{});notice('Session stop requested.');await refresh()}
+      catch(error){notice(error.message,'bad')}
+    }));
+  }
+  card.append(meta);
   if(session.state==='completed'||session.state==='failed'){
     const draft=document.createElement('input');
     draft.type='text';draft.placeholder='Send a follow-up';draft.value=sessionStorage.getItem(`draft-${session.id}`)||'';
