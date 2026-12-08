@@ -1,7 +1,7 @@
 import spawn from 'cross-spawn';
 import { createServer } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +10,18 @@ import readline from 'node:readline';
 import QRCode from 'qrcode';
 import { OpenCode } from './opencode.js';
 import { normalizeProjectPath } from './platform.js';
+import { hash } from './lib/hash.js';
+import { parseHttpUrl } from './lib/parse-http-url.js';
+import { localAccess, clientIp } from './lib/local-access.js';
+import { validOrigin } from './lib/origin.js';
+import { SECURITY_HEADERS } from './lib/security-headers.js';
+import { clipMessage, agentMessageText } from './lib/clip-message.js';
+import { mergeApprovalDetail, isKnownApprovalMethod } from './lib/approval-detail.js';
+import { deviceCookieHeader, parseAuthCookie, shouldRotateDevice } from './lib/cookie.js';
+import { isAllowedTerminalKey, isPrintableTerminalText } from './lib/terminal-keys.js';
+import { shouldPrintLocalToken, startupBanner } from './lib/show-token.js';
+import { dashboardClickUrl, ntfyActions } from './lib/ntfy-click.js';
+import { runImmediate } from './lib/sqlite-tx.js';
 
 const dir = process.env.AGENTBRIDGE_STATE_DIR || join(homedir(), '.agentbridge');
 mkdirSync(dir, { recursive: true, mode: 0o700 });
