@@ -269,7 +269,7 @@ class Codex {
   stop(){try{this.proc?.kill('SIGTERM')}catch{}}
   async start(prompt){
     try{
-      await this.call('initialize',{clientInfo:{name:'agentbridge',version:'0.1.0'},capabilities:{experimentalApi:true}});
+      await this.call('initialize',{clientInfo:{name:'agentbridge',version:'0.4.0'},capabilities:{experimentalApi:true}});
       this.send({method:'initialized'});
       const result=await this.call('thread/start',{cwd:this.cwd});
       const threadId=result.thread?.id;
