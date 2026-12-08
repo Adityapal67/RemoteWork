@@ -13,7 +13,7 @@ npm run doctor
 npm test
 ```
 
-`npm test` runs pairing, stream, and terminal smokes. The terminal smoke needs `tmux`.
+`npm test` runs helper unit tests plus pairing, stream, and terminal smokes. The terminal smoke needs `tmux`. Helper tests live in `scripts/lib/*.test.mjs`.
 
 ## Pull requests
 
