@@ -51,6 +51,8 @@ try{
   assert.ok(ready,'Server did not start');
   const token=readFileSync(join(dir,'token'),'utf8').trim();
   const localHeaders={Authorization:`Bearer ${token}`,Origin:local};
+  const proxied=await fetch(`${local}/api/snapshot`,{headers:{Authorization:`Bearer ${token}`,'CF-Connecting-IP':'203.0.113.8'}});
+  assert.equal(proxied.status,401,'loopback plus proxy headers is not local access');
   const pairing=await fetch(`${local}/api/pairing-code`,{method:'POST',headers:localHeaders});
   assert.equal(pairing.status,200);
   const data=await pairing.json();

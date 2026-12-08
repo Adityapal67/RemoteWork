@@ -321,7 +321,8 @@ async function readBody(req){let raw='';for await(const chunk of req){raw+=chunk
 const html=readFileSync(new URL('./ui.html',import.meta.url),'utf8');
 const authCookie = req => /(?:^|; )agentbridge=([a-f0-9]+)/.exec(req.headers.cookie||'')?.[1];
 const isLoopback = req => ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-const localAccess = req => isLoopback(req) && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host||'');
+const isForwarded = req => Boolean(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['x-forwarded-proto'] || req.headers['x-real-ip']);
+const localAccess = req => isLoopback(req) && !isForwarded(req) && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host||'');
 function bearerMatches(header) {
   if (!header?.startsWith('Bearer ')) return false;
   const given = Buffer.from(hash(header.slice(7)), 'hex');
