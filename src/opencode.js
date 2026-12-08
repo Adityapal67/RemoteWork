@@ -21,6 +21,7 @@ export class OpenCode {
     this.callbacks = callbacks;
     this.pending = new Map();
     this.stopped = false;
+    this.watchAbort = null;
   }
 
   async request(path, method = 'GET', body) {
@@ -97,6 +98,7 @@ export class OpenCode {
   stop() {
     this.stopped = true;
     clearInterval(this.poll);
+    this.watchAbort?.abort();
     try { this.process?.kill('SIGTERM'); } catch {}
   }
 
@@ -138,8 +140,12 @@ export class OpenCode {
 
   async watch() {
     while (!this.stopped) {
+      this.watchAbort = new AbortController();
       try {
-        const response = await fetch(this.base + '/api/event', { headers: { Authorization: 'Basic ' + Buffer.from(`opencode:${this.password}`).toString('base64') } });
+        const response = await fetch(this.base + '/api/event', {
+          headers: { Authorization: 'Basic ' + Buffer.from(`opencode:${this.password}`).toString('base64') },
+          signal: this.watchAbort.signal
+        });
         if (!response.ok || !response.body) throw Error(`Event stream ${response.status}`);
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -156,7 +162,9 @@ export class OpenCode {
             if (line) try { this.onEvent(JSON.parse(line.slice(5).trim())); } catch {}
           }
         }
-      } catch (error) { this.callbacks.event(this.sessionId, 'connection', error.message); }
+      } catch (error) {
+        if (!this.stopped && error.name !== 'AbortError') this.callbacks.event(this.sessionId, 'connection', error.message);
+      }
       if (!this.stopped) await new Promise(done => setTimeout(done, 1500));
     }
   }
