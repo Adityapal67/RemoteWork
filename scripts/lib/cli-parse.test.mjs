@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { parseCliArgs } from '../../src/lib/cli-parse.js';
+
+assert.equal(parseCliArgs(['node', 'cli.js']).command, 'help');
+assert.equal(parseCliArgs(['node', 'cli.js', '--help']).command, 'help');
+assert.equal(parseCliArgs(['node', 'cli.js', '-h']).command, 'help');
+assert.equal(parseCliArgs(['node', 'cli.js', '--version']).command, 'version');
+assert.equal(parseCliArgs(['node', 'cli.js', '-v']).command, 'version');
+assert.equal(parseCliArgs(['node', 'cli.js', 'start']).command, 'start');
+assert.equal(parseCliArgs(['node', 'cli.js', '--show-token']).command, 'start');
+assert.ok(parseCliArgs(['node', 'cli.js', 'start', '--show-token']).flags.has('show-token'));
+assert.equal(parseCliArgs(['node', 'cli.js', '--local-key']).command, 'setup');
+const setup = parseCliArgs(['node', 'cli.js', 'setup', '--local-key', 'https://host.ts.net']);
+assert.equal(setup.command, 'setup');
+assert.ok(setup.flags.has('local-key'));
+assert.deepEqual(setup.rest, ['https://host.ts.net']);
+assert.equal(parseCliArgs(['node', 'cli.js', 'doctor']).command, 'doctor');
+assert.equal(parseCliArgs(['node', 'cli.js', 'remote']).command, 'remote');
+assert.match(parseCliArgs(['node', 'cli.js', 'wat']).error, /Unknown command: wat/);
+assert.match(parseCliArgs(['node', 'cli.js', '--bogus']).error, /Unknown option: --bogus/);
+assert.equal(parseCliArgs(['node', 'cli.js', 'start', '--help']).command, 'help');
+console.log('cli-parse.test.mjs ok');
