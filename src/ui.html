@@ -75,6 +75,7 @@
         <h3>Connection</h3>
         <p>Use the laptop access key on this machine, or pair this phone with a QR code.</p>
         <label class="field"><span>Laptop access key</span><input id="token" type="password" autocomplete="off" placeholder="Paste the key printed by npm start"></label>
+        <label class="check" id="remember-key-row"><input id="remember-key" type="checkbox"> Remember this key on the laptop</label>
         <div class="actions">
           <button id="connect" class="secondary">Connect</button>
           <button id="forget" class="ghost">Forget key</button>
@@ -84,6 +85,7 @@
       <div class="card">
         <h3>Pair this phone</h3>
         <p>Generate a single-use code on the laptop, then scan it here. It expires in five minutes.</p>
+        <p class="warn-text" id="tunnel-warning">A Cloudflare Quick Tunnel URL is public ingress. Pair only devices you own. Prefer Tailscale Serve on a private tailnet.</p>
         <div class="actions"><button id="pair-code" class="secondary">Show pairing QR</button></div>
         <img id="pair-qr" class="qr" alt="Phone pairing QR code" hidden>
         <p id="pair-result" class="pair-result"></p>
