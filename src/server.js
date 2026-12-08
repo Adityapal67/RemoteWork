@@ -37,6 +37,17 @@ const sessions = new Map();
 const MAX_LIVE_SESSIONS = 3;
 const sseClients = new Set();
 const stamp = () => new Date().toISOString();
+const insertPendingRequest = (id, sid, method, detail) => {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?)').run(id, sid, method, detail, 'pending', stamp());
+    db.prepare('INSERT INTO outbox(id,request_id,next_try) VALUES (?,?,?)').run(randomUUID(), id, Date.now());
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw error;
+  }
+};
 const callbacks = {
   event,
   state,
@@ -49,8 +60,7 @@ const callbacks = {
     if (record) event(record.session_id,'request','A pending request became unavailable because its agent connection ended.');
   },
   approval: (id,sid,method,detail,client,nativeId) => {
-    db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?)').run(id,sid,method,JSON.stringify(detail),'pending',stamp());
-    db.prepare('INSERT INTO outbox(id,request_id,next_try) VALUES (?,?,?)').run(randomUUID(),id,Date.now());
+    insertPendingRequest(id,sid,method,JSON.stringify(detail));
     live.set(id,{client,nativeId});
     state(sid,'approval','Approval requested');
   }
@@ -306,8 +316,7 @@ class Codex {
       const itemId=params.itemId||params.item_id;
       const item=itemId?this.items.get(itemId):null;
       const id=randomUUID();
-      db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?)').run(id,this.sid,msg.method,JSON.stringify(mergeApprovalDetail(params,item)),'pending',stamp());
-      db.prepare('INSERT INTO outbox(id,request_id,next_try) VALUES (?,?,?)').run(randomUUID(),id,Date.now());
+      insertPendingRequest(id,this.sid,msg.method,JSON.stringify(mergeApprovalDetail(params,item)));
       live.set(id,{client:this,rpcId:msg.id});state(this.sid,'approval','Approval requested');return;
     }
     if(msg.method==='turn/completed')state(this.sid,'completed','Turn completed');
