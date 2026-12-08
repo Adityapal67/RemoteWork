@@ -1,6 +1,12 @@
-let token=sessionStorage.getItem('agentbridge-token')||'';
+const localHost=/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+const rememberKey='agentbridge-remember-key';
+const tokenStore=()=>localHost&&localStorage.getItem(rememberKey)==='1'?localStorage:sessionStorage;
+let token=localStorage.getItem('agentbridge-token')||sessionStorage.getItem('agentbridge-token')||'';
 let cursor=null,streamAbort=null,reconnectDelay=1000,clockSkew=0,beats={},refreshTimer=null;
 let activeTab='inbox',connected=false,seenAuthWarning=false,terminalLoaded=false;
+const pageParams=new URLSearchParams(location.search);
+let deepLinkRequest=pageParams.get('request');
+const deepLinkTerminal=pageParams.get('terminal')==='1';
 const $=selector=>document.querySelector(selector);
 const el=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node};
 const div=className=>{const node=document.createElement('div');if(className)node.className=className;return node};
@@ -107,7 +113,9 @@ function renderRequest(request,session){
   const card=el('article','');card.className='card approval';
   const question=request.method==='item/tool/requestUserInput';
   const opencode=request.method==='opencode/permission';
-  const title=question?'Agent question':opencode?'OpenCode permission':request.method.includes('command')?'Command approval':'File change approval';
+  const knownApproval=request.method==='item/commandExecution/requestApproval'||request.method==='item/fileChange/requestApproval';
+  const unsupported=!question&&!opencode&&!knownApproval;
+  const title=question?'Agent question':opencode?'OpenCode permission':request.method==='item/commandExecution/requestApproval'?'Command approval':request.method==='item/fileChange/requestApproval'?'File change approval':'Unsupported request';
   card.dataset.request=request.id;
   const head=div('spread');
   const label=el('span',title);label.className='chip warn';head.append(label);
@@ -138,16 +146,19 @@ function renderRequest(request,session){
       card.append(field);
     }
   }else{
+    if(unsupported){
+      const method=el('p',request.method);method.className='warn-text';card.append(method);
+    }
     if(details.reason)card.append(el('p',details.reason));
     const body=formatApprovalBody(details);
     const pre=el('pre','');pre.textContent=body.text;card.append(pre);
-    if(!body.complete){
+    if(!unsupported&&!body.complete){
       const missing=el('p','The agent did not attach the full command or diff to this request. Inspect the laptop session before approving.');
       missing.className='warn-text';card.append(missing);
     }
     if(details.cwd&&details.cwd!==session?.cwd)card.append(el('small',details.cwd));
   }
-  card.append(el('p','Review the request before responding.'));
+  card.append(el('p',unsupported?'This method is not a known approval request. Dismiss it to send JSON-RPC -32601 to the agent.':'Review the request before responding.'));
   card.lastChild.className='hint';
   const actions=el('div','');actions.className='actions';
   if(question){
@@ -156,6 +167,8 @@ function renderRequest(request,session){
       if(Object.values(answers).some(value=>!value.answers[0].trim()))return notice('Answer each question before sending.','warn');
       answerRequest(request,'answer',answers);
     }));
+  }else if(unsupported){
+    actions.append(button('Dismiss','danger',()=>answerRequest(request,'deny')));
   }else{
     for(const choice of ['approve','deny'])actions.append(button(choice==='approve'?'Approve once':'Deny',choice==='deny'?'danger':'',()=>answerRequest(request,choice)));
   }
@@ -243,6 +256,10 @@ async function refresh(){
     }
     $('#events').replaceChildren(renderEvents((snapshot.events||[]).slice(-40).reverse()));
     tick();
+    if(deepLinkRequest){
+      const card=document.querySelector(`[data-request="${CSS.escape(deepLinkRequest)}"]`);
+      if(card){showTab('inbox',{persist:false});card.scrollIntoView({block:'center',behavior:'smooth'});deepLinkRequest=null}
+    }
   }catch(error){
     connected=false;
     if(/Unauthorized/i.test(error.message)){
@@ -338,13 +355,27 @@ async function pairFromLink(){
   }catch(error){notice(`Pairing failed: ${error.message}. Ask the laptop for a fresh QR code.`,'bad')}
 }
 $('#token').value=token;
+$('#remember-key-row').hidden=!localHost;
+$('#remember-key').checked=localHost&&(localStorage.getItem(rememberKey)==='1'||Boolean(localStorage.getItem('agentbridge-token')));
 function updatePairingVisibility(){$('#pair-code').hidden=!token}
 updatePairingVisibility();
 $('#connect').onclick=()=>{
-  token=$('#token').value.trim();sessionStorage.setItem('agentbridge-token',token);sessionStorage.removeItem('agentbridge-warned');
+  token=$('#token').value.trim();
+  const remember=localHost&&$('#remember-key').checked;
+  localStorage.setItem(rememberKey,remember?'1':'0');
+  sessionStorage.removeItem('agentbridge-token');
+  localStorage.removeItem('agentbridge-token');
+  tokenStore().setItem('agentbridge-token',token);
+  sessionStorage.removeItem('agentbridge-warned');
   updatePairingVisibility();cursor=null;connectStream();refresh();
 };
-$('#forget').onclick=()=>{sessionStorage.removeItem('agentbridge-token');token='';$('#token').value='';updatePairingVisibility();notice('Key removed from this browser.')};
+$('#forget').onclick=()=>{
+  sessionStorage.removeItem('agentbridge-token');
+  localStorage.removeItem('agentbridge-token');
+  localStorage.removeItem(rememberKey);
+  $('#remember-key').checked=false;
+  token='';$('#token').value='';updatePairingVisibility();notice('Key removed from this browser.');
+};
 $('#pair-code').onclick=async()=>{
   try{
     const result=await api('/api/pairing-code','POST',{});
@@ -371,7 +402,7 @@ $('#task-form').onsubmit=async event=>{
 /* ---------- boot ---------- */
 applyTheme(localStorage.getItem(themeKey)||'system');
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if((localStorage.getItem(themeKey)||'system')==='system')applyTheme('system')});
-showTab(localStorage.getItem('agentbridge-tab')||'inbox',{persist:false});
+showTab(deepLinkTerminal?'terminal':(localStorage.getItem('agentbridge-tab')||'inbox'),{persist:false});
 if(pairingHash)pairFromLink();
 else{refresh();showNotificationLink()}
 connectStream();
