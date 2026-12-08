@@ -217,7 +217,7 @@ function renderSession(session){
 }
 function renderEvents(events){
   const wrap=div('activity');
-  if(!events.length){const empty=div('empty');empty.append(el('strong','No activity yet'),el('span','Session updates and decisions will appear here.'));return empty}
+  if(!events.length){const empty=div('empty');empty.append(el('strong','No activity yet'),el('span','Start a task. Approvals, replies, and session state will list here.'));return empty}
   for(const item of events){
     const row=div('activity-item');row.dataset.kind=item.kind;
     row.append(el('span',''));
@@ -228,7 +228,12 @@ function renderEvents(events){
   }
   return wrap;
 }
-function emptyState(title,detail){const node=div('empty');node.append(el('strong',title),el('span',detail));return node}
+function emptyState(title,detail,action){
+  const node=div('empty');
+  node.append(el('strong',title),el('span',detail));
+  if(action)node.append(button(action.label,action.style||'secondary small',action.onClick));
+  return node;
+}
 
 async function refresh(){
   try{
@@ -245,13 +250,13 @@ async function refresh(){
     if(!editingRequests){
       const requests=$('#requests'),sessionById=new Map((snapshot.sessions||[]).map(session=>[session.id,session]));
       requests.replaceChildren();
-      if(!pending.length)requests.append(emptyState('Nothing to approve','Pending commands, file changes, and questions will show up here.'));
+      if(!pending.length)requests.append(emptyState('Inbox is clear','When an agent needs a command, file change, or answer, it lands here.'));
       for(const item of pending)requests.append(renderRequest(item,sessionById.get(item.session_id)));
     }
     if(!editingSessions){
       const sessions=$('#sessions'),items=snapshot.sessions||[];
       sessions.replaceChildren();
-      if(!items.length)sessions.append(emptyState('No agent sessions','Start a task with + New task, or launch an interactive CLI from the laptop.'));
+      if(!items.length)sessions.append(emptyState('No agent sessions','Start Codex or OpenCode from this phone, or launch an interactive CLI on the laptop.',{label:'+ New task',style:'small',onClick:()=>$('#task-dialog').showModal()}));
       for(const session of items)sessions.append(renderSession(session));
     }
     $('#events').replaceChildren(renderEvents((snapshot.events||[]).slice(-40).reverse()));
@@ -356,12 +361,15 @@ async function pairFromLink(){
   }catch(error){notice(`Pairing failed: ${error.message}. Ask the laptop for a fresh QR code.`,'bad')}
 }
 $('#token').value=token;
+if($('#inbox-token'))$('#inbox-token').value=token;
 $('#remember-key-row').hidden=!localHost;
 $('#remember-key').checked=localHost&&localStorage.getItem(rememberKey)==='1';
 function updatePairingVisibility(){$('#pair-code').hidden=!token}
 updatePairingVisibility();
-$('#connect').onclick=()=>{
-  token=$('#token').value.trim();
+function applyLaptopKey(value){
+  token=String(value||'').trim();
+  $('#token').value=token;
+  if($('#inbox-token'))$('#inbox-token').value=token;
   const remember=localHost&&$('#remember-key').checked;
   localStorage.setItem(rememberKey,remember?'1':'0');
   sessionStorage.removeItem('agentbridge-token');
@@ -369,19 +377,22 @@ $('#connect').onclick=()=>{
   tokenStore().setItem('agentbridge-token',token);
   sessionStorage.removeItem('agentbridge-warned');
   updatePairingVisibility();cursor=null;connectStream();refresh();
-};
+}
+$('#connect').onclick=()=>applyLaptopKey($('#token').value);
+$('#inbox-connect-btn').onclick=()=>applyLaptopKey($('#inbox-token').value||$('#token').value);
+$('#inbox-token').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();applyLaptopKey($('#inbox-token').value)}});
 $('#forget').onclick=()=>{
   sessionStorage.removeItem('agentbridge-token');
   localStorage.removeItem('agentbridge-token');
   localStorage.removeItem(rememberKey);
   $('#remember-key').checked=false;
-  token='';$('#token').value='';updatePairingVisibility();notice('Key removed from this browser.');
+  token='';$('#token').value='';if($('#inbox-token'))$('#inbox-token').value='';updatePairingVisibility();notice('Key removed from this browser.');
 };
 $('#pair-code').onclick=async()=>{
   try{
     const result=await api('/api/pairing-code','POST',{});
     const qr=$('#pair-qr');qr.hidden=!result.qr;if(result.qr)qr.src=result.qr;
-    $('#pair-result').textContent=result.qr?`Scan this with your phone camera within 5 minutes. The code can pair one browser. Manual code: ${result.code}`:`Phone URL unavailable. Start with npm run remote or configure Tailscale Serve. Manual code: ${result.code}`;
+    $('#pair-result').textContent=result.qr?`Scan this with your phone camera within 5 minutes. The code can pair one browser. Manual code: ${result.code}`:`Phone URL unavailable. Run agentbridge remote, or save a Tailscale URL with agentbridge setup. Manual code: ${result.code}`;
   }catch(error){notice(error.message,'bad')}
 };
 $('#pair').onclick=async()=>{
@@ -400,8 +411,17 @@ $('#task-form').onsubmit=async event=>{
   finally{start.disabled=false}
 };
 
+async function loadAbout(){
+  try{
+    const health=await fetch('/api/health').then(response=>response.json());
+    const footer=$('#app-version');
+    if(footer&&health.version)footer.textContent=`AgentBridge ${health.version} · agents, credentials, and data stay on the laptop.`;
+  }catch{}
+}
+
 /* ---------- boot ---------- */
 applyTheme(localStorage.getItem(themeKey)||'system');
+loadAbout();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if((localStorage.getItem(themeKey)||'system')==='system')applyTheme('system')});
 showTab(deepLinkTerminal?'terminal':(localStorage.getItem('agentbridge-tab')||'inbox'),{persist:false});
 if(pairingHash)pairFromLink();

@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0a1016">
 <title>AgentBridge</title>
+<meta name="description" content="Approve Codex and OpenCode from this laptop or a paired phone. Agents, keys, and files stay on your computer.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="AgentBridge">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -22,10 +23,17 @@
 
   <main class="main" id="main">
     <section class="view" id="view-inbox">
-      <div id="inbox-connect" class="card" hidden>
+      <div id="inbox-connect" class="card onboard" hidden>
         <h3>Connect this browser</h3>
-        <p class="path">Enter the laptop access key or pair this phone in <b>Settings</b>.</p>
-        <div class="actions"><button class="small" id="go-settings">Open settings</button></div>
+        <ol class="steps">
+          <li>On this computer, copy the laptop access key from <code>agentbridge start --show-token</code>.</li>
+          <li>Paste it below. On a phone, skip this and pair with a QR code instead.</li>
+        </ol>
+        <label class="field"><span>Laptop access key</span><input id="inbox-token" type="password" autocomplete="off" placeholder="Paste the laptop access key"></label>
+        <div class="actions">
+          <button id="inbox-connect-btn">Connect</button>
+          <button class="secondary" id="go-settings">Pair a phone</button>
+        </div>
       </div>
       <div class="section">
         <div class="section-head"><h2>Needs your attention</h2><span id="approval-count" class="count"></span></div>
@@ -50,7 +58,14 @@
         <div class="row"><span class="provider" id="terminal-agent">Agent CLI</span><span class="chip" id="terminal-status">Checking</span></div>
         <small id="terminal-session"></small>
       </div>
-      <pre class="terminal-pre" id="terminal-view" tabindex="0">Start Codex, Claude Code, OpenCode, or another CLI with the AgentBridge launcher to mirror its interactive terminal here.</pre>
+      <pre class="terminal-pre" id="terminal-view" tabindex="0">No live CLI is mirrored yet.
+
+On the laptop, from your project folder:
+  agentbridge  (keep the dashboard running)
+  npm run cli:mobile -- claude .
+  npm run cli:mobile -- opencode .
+
+Then send text and keys from this tab.</pre>
       <div class="terminal-compose">
         <form id="terminal-form">
           <input id="terminal-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a response to the agent">
@@ -75,10 +90,18 @@
     </section>
 
     <section class="view settings" id="view-settings" hidden>
+      <div class="card onboard">
+        <h3>First run</h3>
+        <ol class="steps">
+          <li>Paste the laptop access key on this computer, or generate a pairing QR from the laptop dashboard.</li>
+          <li>Start a Codex or OpenCode task from Sessions.</li>
+          <li>Subscribe to ntfy on your phone so approvals reach you away from the desk.</li>
+        </ol>
+      </div>
       <div class="card">
         <h3>Connection</h3>
         <p>Use the laptop access key on this machine, or pair this phone with a QR code.</p>
-        <label class="field"><span>Laptop access key</span><input id="token" type="password" autocomplete="off" placeholder="Paste the key printed by npm start"></label>
+        <label class="field"><span>Laptop access key</span><input id="token" type="password" autocomplete="off" placeholder="Paste the key from --show-token"></label>
         <label class="check" id="remember-key-row"><input id="remember-key" type="checkbox"> Remember this key on the laptop</label>
         <div class="actions">
           <button id="connect" class="secondary">Connect</button>
@@ -119,7 +142,7 @@
         <div id="devices" class="devices"><small>No paired devices loaded.</small></div>
       </div>
 
-      <p class="footer">AgentBridge · agents, credentials, and data stay on the laptop.</p>
+      <p class="footer" id="app-version">AgentBridge · agents, credentials, and data stay on the laptop.</p>
     </section>
   </main>
 
