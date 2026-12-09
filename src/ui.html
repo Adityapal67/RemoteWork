@@ -438,7 +438,9 @@ function renderRequest(request,session){
   const card=el('article','');card.className='card approval';
   const question=request.method==='item/tool/requestUserInput';
   const opencode=request.method==='opencode/permission';
-  const title=question?'Agent question':opencode?'OpenCode permission':request.method.includes('command')?'Command approval':'File change approval';
+  const knownApproval=request.method==='item/commandExecution/requestApproval'||request.method==='item/fileChange/requestApproval';
+  const unsupported=!question&&!opencode&&!knownApproval;
+  const title=question?'Agent question':opencode?'OpenCode permission':request.method==='item/commandExecution/requestApproval'?'Command approval':request.method==='item/fileChange/requestApproval'?'File change approval':'Unsupported request';
   card.dataset.request=request.id;
   const head=div('spread');
   const label=el('span',title);label.className='chip warn';head.append(label);
@@ -469,16 +471,19 @@ function renderRequest(request,session){
       card.append(field);
     }
   }else{
+    if(unsupported){
+      const method=el('p',request.method);method.className='warn-text';card.append(method);
+    }
     if(details.reason)card.append(el('p',details.reason));
     const body=formatApprovalBody(details);
     const pre=el('pre','');pre.textContent=body.text;card.append(pre);
-    if(!body.complete){
+    if(!unsupported&&!body.complete){
       const missing=el('p','The agent did not attach the full command or diff to this request. Inspect the laptop session before approving.');
       missing.className='warn-text';card.append(missing);
     }
     if(details.cwd&&details.cwd!==session?.cwd)card.append(el('small',details.cwd));
   }
-  card.append(el('p','Review the request before responding.'));
+  card.append(el('p',unsupported?'This method is not a known approval request. Dismiss it to send JSON-RPC -32601 to the agent.':'Review the request before responding.'));
   card.lastChild.className='hint';
   const actions=el('div','');actions.className='actions';
   if(question){
@@ -487,6 +492,8 @@ function renderRequest(request,session){
       if(Object.values(answers).some(value=>!value.answers[0].trim()))return notice('Answer each question before sending.','warn');
       answerRequest(request,'answer',answers);
     }));
+  }else if(unsupported){
+    actions.append(button('Dismiss','danger',()=>answerRequest(request,'deny')));
   }else{
     for(const choice of ['approve','deny'])actions.append(button(choice==='approve'?'Approve once':'Deny',choice==='deny'?'danger':'',()=>answerRequest(request,choice)));
   }

@@ -331,15 +331,15 @@ class Codex {
     let msg;try{msg=JSON.parse(line)}catch{return}
     if(msg.id!==undefined&&!msg.method){const p=this.pending.get(msg.id);if(!p)return;this.pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message||'RPC error')):p.resolve(msg.result);return}
     if(msg.id!==undefined&&msg.method){
-      if(!['item/commandExecution/requestApproval','item/fileChange/requestApproval','item/tool/requestUserInput'].includes(msg.method)){
-        this.send({id:msg.id,error:{code:-32601,message:'Unsupported request'}});event(this.sid,'unsupported',msg.method);return;
-      }
+      const known=['item/commandExecution/requestApproval','item/fileChange/requestApproval','item/tool/requestUserInput'].includes(msg.method);
       const params=msg.params||{};
       const itemId=params.itemId||params.item_id;
       const item=itemId?this.items.get(itemId):null;
       const id=randomUUID();
       insertPendingRequest(id,this.sid,msg.method,JSON.stringify(mergeApprovalDetail(params,item)));
-      live.set(id,{client:this,rpcId:msg.id});state(this.sid,'approval','Approval requested');return;
+      live.set(id,{client:this,rpcId:msg.id,unsupported:!known});
+      if(!known)event(this.sid,'unsupported',msg.method);
+      state(this.sid,'approval',known?'Approval requested':'Unsupported agent request');return;
     }
     if(msg.method==='turn/completed'){this.busy=false;state(this.sid,'completed','Turn completed')}
     else if(msg.method==='turn/failed'){this.busy=false;state(this.sid,'failed','Turn failed')}
@@ -559,14 +559,18 @@ const server=createServer(async(req,res)=>{
       const record=db.prepare('SELECT method,detail FROM requests WHERE id=?').get(id);
       const question=record.method==='item/tool/requestUserInput';
       const opencode=record.method==='opencode/permission';
+      const known=question||opencode||record.method==='item/commandExecution/requestApproval'||record.method==='item/fileChange/requestApproval';
+      const unsupported=pending.unsupported||!known;
       if(question && (input.decision!=='answer' || typeof input.answers!=='object' || !input.answers))return respond(res,400,{error:'Answers required'});
       if(!question && input.decision==='answer')return respond(res,400,{error:'Choose approve or deny'});
+      if(unsupported && input.decision!=='deny')return respond(res,400,{error:'Unsupported requests can only be dismissed'});
       const claim=db.prepare("UPDATE requests SET state='dispatching' WHERE id=? AND state='pending'").run(id);
       if(!claim.changes)return respond(res,409,{error:'Already answered'});
       const sid=pending.client.sid||pending.client.sessionId;
       event(sid,'decision',`Decision submitted: ${input.decision}`);
       try{
         if(opencode) await pending.client.decide(pending.nativeId,input.decision);
+        else if(unsupported) pending.client.send({id:pending.rpcId,error:{code:-32601,message:`Unsupported request: ${record.method}`}});
         else pending.client.send({id:pending.rpcId,result:question?{answers:input.answers}:{decision:input.decision==='approve'?'accept':'decline'}});
         db.prepare('UPDATE requests SET state=? WHERE id=?').run(input.decision==='answer'?'answered':input.decision==='approve'?'approved':'denied',id);
         live.delete(id);state(sid,'working',`Decision delivered: ${input.decision}`);
