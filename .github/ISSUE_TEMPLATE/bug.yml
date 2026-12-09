@@ -1,0 +1,48 @@
+name: Bug
+description: Something in AgentBridge does not work as documented
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste the laptop token, pairing code, or ntfy topic.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Laptop OS
+      options: [WSL 2, Linux, macOS, Windows native]
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: "22.13.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: How the phone reached the companion
+      options: [Loopback only, Cloudflare Quick Tunnel, Tailscale Serve, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: npm run doctor
+      description: Paste doctor output with secrets removed.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true

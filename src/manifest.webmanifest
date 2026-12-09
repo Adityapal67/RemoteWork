@@ -1,0 +1,17 @@
+{
+  "name": "AgentBridge",
+  "short_name": "AgentBridge",
+  "description": "Approve Codex and OpenCode from this device. Agents stay on your computer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a1016",
+  "theme_color": "#0a1016",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

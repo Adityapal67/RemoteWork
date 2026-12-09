@@ -1,18 +1,11 @@
 import spawn from 'cross-spawn';
-import { createServer } from 'node:net';
-import { randomUUID } from 'node:crypto';
 import readline from 'node:readline';
-
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const listener = createServer();
-    listener.once('error', reject);
-    listener.listen(0, '127.0.0.1', () => {
-      const port = listener.address().port;
-      listener.close(() => resolve(port));
-    });
-  });
-}
+import { freePort } from './lib/free-port.js';
+import { isOpenCodeBusy, isOpenCodeIdle, opencodeReply } from './lib/opencode-busy.js';
+import { openCodeAuthHeader, parseOpenCodePassword, parseSseDataLine } from './lib/opencode-auth.js';
+import { stopChild } from './lib/process-kill.js';
+import { clipDiagnostic } from './lib/diagnostic.js';
+import { rememberNativeRequest } from './lib/permission-track.js';
 
 export class OpenCode {
   constructor(sessionId, cwd, callbacks) {
@@ -28,7 +21,7 @@ export class OpenCode {
   async request(path, method = 'GET', body) {
     const response = await fetch(this.base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(`opencode:${this.password}`).toString('base64') },
+      headers: { 'Content-Type': 'application/json', Authorization: openCodeAuthHeader(this.password) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(10000)
     });
@@ -52,14 +45,14 @@ export class OpenCode {
         error ? reject(error) : resolve(value);
       };
       readline.createInterface({ input: this.process.stdout }).on('line', line => {
-        const match = /^server password (.+)$/.exec(line);
-        if (match) finish(null, match[1]);
+        const password = parseOpenCodePassword(line);
+        if (password) finish(null, password);
       });
       this.process.once('exit', () => finish(Error('OpenCode exited before authentication')));
       timer = setTimeout(() => finish(Error('OpenCode did not provide a server password')), 10000);
       timer.unref();
     });
-    this.process.stderr.on('data', data => this.callbacks.event(this.sessionId, 'diagnostic', data.toString().trim()));
+    this.process.stderr.on('data', data => this.callbacks.event(this.sessionId, 'diagnostic', clipDiagnostic(data.toString())));
     this.process.on('error', error => {
       this.stopped = true;
       clearInterval(this.poll);
@@ -93,6 +86,7 @@ export class OpenCode {
       this.poll.unref();
     } catch (error) {
       this.stop();
+      this.callbacks.disconnected?.(this.sessionId);
       throw error;
     }
   }
@@ -102,7 +96,14 @@ export class OpenCode {
     this.busy = false;
     clearInterval(this.poll);
     this.watchAbort?.abort();
-    try { this.process?.kill('SIGTERM'); } catch {}
+    stopChild(this.process);
+  }
+
+  trackPermission(nativeId, detail) {
+    const tracked = rememberNativeRequest(this.pending, nativeId);
+    if (!tracked.created) return tracked.id;
+    this.callbacks.approval(tracked.id, this.sessionId, 'opencode/permission', detail, this, nativeId);
+    return tracked.id;
   }
 
   async followUp(prompt) {
@@ -110,10 +111,7 @@ export class OpenCode {
     if (this.busy) throw Error('Session is busy or unavailable');
     try {
       const session = await this.request(`/api/session/${encodeURIComponent(this.nativeId)}`);
-      const info = session.data;
-      if (info?.time?.busy && (!info.time.idle || info.time.busy > info.time.idle)) {
-        throw Error('Session is busy or unavailable');
-      }
+      if (isOpenCodeBusy(session.data)) throw Error('Session is busy or unavailable');
     } catch (error) {
       if (error.message === 'Session is busy or unavailable') throw error;
     }
@@ -136,11 +134,7 @@ export class OpenCode {
     const pending = new Set();
     for (const request of permissions.data || []) {
       pending.add(request.id);
-      if (!this.pending.has(request.id)) {
-        const publicId = randomUUID();
-        this.pending.set(request.id, publicId);
-        this.callbacks.approval(publicId, this.sessionId, 'opencode/permission', request, this, request.id);
-      }
+      this.trackPermission(request.id, request);
     }
     for (const [nativeId, publicId] of this.pending) {
       if (!pending.has(nativeId)) {
@@ -149,7 +143,7 @@ export class OpenCode {
       }
     }
     const info = session.data;
-    if (!pending.size && info?.time?.idle && (!info.time.busy || info.time.idle >= info.time.busy)) {
+    if (!pending.size && isOpenCodeIdle(info)) {
       this.busy = false;
       if (this.lastIdle !== info.time.idle) {
         this.lastIdle = info.time.idle;
@@ -163,7 +157,7 @@ export class OpenCode {
       this.watchAbort = new AbortController();
       try {
         const response = await fetch(this.base + '/api/event', {
-          headers: { Authorization: 'Basic ' + Buffer.from(`opencode:${this.password}`).toString('base64') },
+          headers: { Authorization: openCodeAuthHeader(this.password) },
           signal: this.watchAbort.signal
         });
         if (!response.ok || !response.body) throw Error(`Event stream ${response.status}`);
@@ -178,8 +172,8 @@ export class OpenCode {
           while ((boundary = buffer.indexOf('\n\n')) >= 0) {
             const chunk = buffer.slice(0, boundary);
             buffer = buffer.slice(boundary + 2);
-            const line = chunk.split('\n').find(part => part.startsWith('data:'));
-            if (line) try { this.onEvent(JSON.parse(line.slice(5).trim())); } catch {}
+            const parsed = parseSseDataLine(chunk);
+            if (parsed) this.onEvent(parsed);
           }
         }
       } catch (error) {
@@ -194,10 +188,7 @@ export class OpenCode {
     const sessionId = data.sessionID || data.sessionId || data.session?.id;
     if (sessionId !== this.nativeId) return;
     if (item.type === 'permission.asked') {
-      if (!data.id || this.pending.has(data.id)) return;
-      const publicId = randomUUID();
-      this.pending.set(data.id, publicId);
-      this.callbacks.approval(publicId, this.sessionId, 'opencode/permission', data, this, data.id);
+      this.trackPermission(data.id, data);
     } else if (item.type === 'permission.replied') {
       const publicId = this.pending.get(data.requestID);
       if (publicId) { this.pending.delete(data.requestID); this.callbacks.unavailable(publicId); }
@@ -213,9 +204,7 @@ export class OpenCode {
   }
 
   async decide(nativeRequestId, decision) {
-    await this.request(`/api/session/${encodeURIComponent(this.nativeId)}/permission/${encodeURIComponent(nativeRequestId)}/reply`, 'POST', {
-      decision: decision === 'approve' ? 'once' : 'reject'
-    });
+    await this.request(`/api/session/${encodeURIComponent(this.nativeId)}/permission/${encodeURIComponent(nativeRequestId)}/reply`, 'POST', opencodeReply(decision));
     this.pending.delete(nativeRequestId);
   }
 }
