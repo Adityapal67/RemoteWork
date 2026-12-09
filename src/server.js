@@ -253,9 +253,21 @@ function mergeApprovalDetail(params, item) {
   if (item) detail.item = item;
   return detail;
 }
+function clipMessage(text) {
+  const value = String(text || '');
+  if (value.length <= 8000) return value;
+  return value.slice(0, 4000) + '\n…\n' + value.slice(-4000);
+}
+function agentMessageText(item, buffered) {
+  const content = Array.isArray(item?.content)
+    ? item.content.map(part => (typeof part === 'string' ? part : part?.text || '')).join('')
+    : '';
+  const fromItem = item?.text || item?.message || content;
+  return clipMessage(fromItem || buffered || '');
+}
 class Codex {
   constructor(sid,cwd) {
-    this.sid=sid; this.cwd=cwd; this.next=1; this.pending=new Map(); this.items=new Map(); this.busy=false;
+    this.sid=sid; this.cwd=cwd; this.next=1; this.pending=new Map(); this.items=new Map(); this.busy=false; this.lastMessage='';
     this.proc=spawn('codex',['app-server'],{cwd,stdio:['pipe','pipe','pipe']});
     readline.createInterface({input:this.proc.stdout}).on('line',line=>this.receive(line));
     this.proc.stderr.on('data',data=>event(sid,'diagnostic',data.toString()));
@@ -339,8 +351,19 @@ class Codex {
       }
       event(this.sid,msg.method,item?.type||'item');
     }
-    else if(msg.method==='item/completed')event(this.sid,msg.method,msg.params?.item?.type||'item');
-    else if(msg.method==='item/agentMessage/delta')event(this.sid,'message',msg.params?.delta||'');
+    else if(msg.method==='item/completed'){
+      const item=msg.params?.item;
+      if(item?.type==='agentMessage'||item?.type==='agent_message'){
+        const text=agentMessageText(item,this.lastMessage);
+        if(text)event(this.sid,'message',text);
+        this.lastMessage='';
+      }
+      event(this.sid,msg.method,item?.type||'item');
+    }
+    else if(msg.method==='item/agentMessage/delta'){
+      this.lastMessage=(this.lastMessage||'')+(msg.params?.delta||'');
+      if(this.lastMessage.length>8000)this.lastMessage=clipMessage(this.lastMessage);
+    }
   }
 }
 const securityHeaders = {
