@@ -323,6 +323,9 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
 let token=sessionStorage.getItem('agentbridge-token')||'';
 let cursor=null,streamAbort=null,reconnectDelay=1000,clockSkew=0,beats={},refreshTimer=null;
 let activeTab='inbox',connected=false,seenAuthWarning=false,terminalLoaded=false;
+const pageParams=new URLSearchParams(location.search);
+let deepLinkRequest=pageParams.get('request');
+const deepLinkTerminal=pageParams.get('terminal')==='1';
 const $=selector=>document.querySelector(selector);
 const el=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node};
 const div=className=>{const node=document.createElement('div');if(className)node.className=className;return node};
@@ -565,6 +568,10 @@ async function refresh(){
     }
     $('#events').replaceChildren(renderEvents((snapshot.events||[]).slice(-40).reverse()));
     tick();
+    if(deepLinkRequest){
+      const card=document.querySelector(`[data-request="${CSS.escape(deepLinkRequest)}"]`);
+      if(card){showTab('inbox',{persist:false});card.scrollIntoView({block:'center',behavior:'smooth'});deepLinkRequest=null}
+    }
   }catch(error){
     connected=false;
     if(/Unauthorized/i.test(error.message)){
@@ -693,7 +700,7 @@ $('#task-form').onsubmit=async event=>{
 /* ---------- boot ---------- */
 applyTheme(localStorage.getItem(themeKey)||'system');
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if((localStorage.getItem(themeKey)||'system')==='system')applyTheme('system')});
-showTab(localStorage.getItem('agentbridge-tab')||'inbox',{persist:false});
+showTab(deepLinkTerminal?'terminal':(localStorage.getItem('agentbridge-tab')||'inbox'),{persist:false});
 if(pairingHash)pairFromLink();
 else{refresh();showNotificationLink()}
 connectStream();
