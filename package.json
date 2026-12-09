@@ -50,7 +50,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^8.0.0",
     "qrcode": "^1.5.4"
   }
 }
