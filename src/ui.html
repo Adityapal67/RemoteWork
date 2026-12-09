@@ -145,6 +145,8 @@ small{font-size:12.5px;color:var(--muted)}
 .settings p{margin:6px 0 0;color:var(--muted);font-size:13px}
 .settings .field{display:grid;gap:6px;margin-top:12px}
 .settings .field > span{font-size:12.5px;color:var(--muted)}
+.settings .check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13.5px;color:var(--muted)}
+.settings .check input{width:auto;accent-color:var(--accent)}
 .pair-result{margin-top:10px;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
 .qr{display:block;width:240px;max-width:100%;height:auto;background:#fff;padding:8px;border-radius:12px;margin-top:12px}
 .subscribe{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:10px 14px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-weight:750;text-decoration:none}
@@ -249,6 +251,7 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
         <h3>Connection</h3>
         <p>Use the laptop access key on this machine, or pair this phone with a QR code.</p>
         <label class="field"><span>Laptop access key</span><input id="token" type="password" autocomplete="off" placeholder="Paste the key printed by npm start"></label>
+        <label class="check" id="remember-key-row"><input id="remember-key" type="checkbox"> Remember this key on the laptop</label>
         <div class="actions">
           <button id="connect" class="secondary">Connect</button>
           <button id="forget" class="ghost">Forget key</button>
@@ -320,7 +323,10 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
 </dialog>
 
 <script>
-let token=sessionStorage.getItem('agentbridge-token')||'';
+const localHost=/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+const rememberKey='agentbridge-remember-key';
+const tokenStore=()=>localHost&&localStorage.getItem(rememberKey)==='1'?localStorage:sessionStorage;
+let token=localStorage.getItem('agentbridge-token')||sessionStorage.getItem('agentbridge-token')||'';
 let cursor=null,streamAbort=null,reconnectDelay=1000,clockSkew=0,beats={},refreshTimer=null;
 let activeTab='inbox',connected=false,seenAuthWarning=false,terminalLoaded=false;
 const pageParams=new URLSearchParams(location.search);
@@ -667,13 +673,27 @@ async function pairFromLink(){
   }catch(error){notice(`Pairing failed: ${error.message}. Ask the laptop for a fresh QR code.`,'bad')}
 }
 $('#token').value=token;
+$('#remember-key-row').hidden=!localHost;
+$('#remember-key').checked=localHost&&(localStorage.getItem(rememberKey)==='1'||Boolean(localStorage.getItem('agentbridge-token')));
 function updatePairingVisibility(){$('#pair-code').hidden=!token}
 updatePairingVisibility();
 $('#connect').onclick=()=>{
-  token=$('#token').value.trim();sessionStorage.setItem('agentbridge-token',token);sessionStorage.removeItem('agentbridge-warned');
+  token=$('#token').value.trim();
+  const remember=localHost&&$('#remember-key').checked;
+  localStorage.setItem(rememberKey,remember?'1':'0');
+  sessionStorage.removeItem('agentbridge-token');
+  localStorage.removeItem('agentbridge-token');
+  tokenStore().setItem('agentbridge-token',token);
+  sessionStorage.removeItem('agentbridge-warned');
   updatePairingVisibility();cursor=null;connectStream();refresh();
 };
-$('#forget').onclick=()=>{sessionStorage.removeItem('agentbridge-token');token='';$('#token').value='';updatePairingVisibility();notice('Key removed from this browser.')};
+$('#forget').onclick=()=>{
+  sessionStorage.removeItem('agentbridge-token');
+  localStorage.removeItem('agentbridge-token');
+  localStorage.removeItem(rememberKey);
+  $('#remember-key').checked=false;
+  token='';$('#token').value='';updatePairingVisibility();notice('Key removed from this browser.');
+};
 $('#pair-code').onclick=async()=>{
   try{
     const result=await api('/api/pairing-code','POST',{});
