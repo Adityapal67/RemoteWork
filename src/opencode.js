@@ -22,6 +22,7 @@ export class OpenCode {
     this.pending = new Map();
     this.stopped = false;
     this.watchAbort = null;
+    this.busy = false;
   }
 
   async request(path, method = 'GET', body) {
@@ -67,6 +68,7 @@ export class OpenCode {
     });
     this.process.on('exit', code => {
       this.stopped = true;
+      this.busy = false;
       clearInterval(this.poll);
       for (const publicId of this.pending.values()) this.callbacks.unavailable(publicId);
       this.pending.clear();
@@ -97,6 +99,7 @@ export class OpenCode {
 
   stop() {
     this.stopped = true;
+    this.busy = false;
     clearInterval(this.poll);
     this.watchAbort?.abort();
     try { this.process?.kill('SIGTERM'); } catch {}
@@ -104,8 +107,24 @@ export class OpenCode {
 
   async followUp(prompt) {
     if (this.stopped || !this.nativeId) throw Error('OpenCode session unavailable');
-    await this.request(`/api/session/${encodeURIComponent(this.nativeId)}/prompt`, 'POST', { text: prompt });
-    this.callbacks.state(this.sessionId, 'working', 'Prompt sent to OpenCode');
+    if (this.busy) throw Error('Session is busy or unavailable');
+    try {
+      const session = await this.request(`/api/session/${encodeURIComponent(this.nativeId)}`);
+      const info = session.data;
+      if (info?.time?.busy && (!info.time.idle || info.time.busy > info.time.idle)) {
+        throw Error('Session is busy or unavailable');
+      }
+    } catch (error) {
+      if (error.message === 'Session is busy or unavailable') throw error;
+    }
+    this.busy = true;
+    try {
+      await this.request(`/api/session/${encodeURIComponent(this.nativeId)}/prompt`, 'POST', { text: prompt });
+      this.callbacks.state(this.sessionId, 'working', 'Prompt sent to OpenCode');
+    } catch (error) {
+      this.busy = false;
+      throw error;
+    }
   }
 
   async reconcile() {
@@ -131,6 +150,7 @@ export class OpenCode {
     }
     const info = session.data;
     if (!pending.size && info?.time?.idle && (!info.time.busy || info.time.idle >= info.time.busy)) {
+      this.busy = false;
       if (this.lastIdle !== info.time.idle) {
         this.lastIdle = info.time.idle;
         this.callbacks.state(this.sessionId, info.outcome === 'failed' ? 'failed' : 'completed', 'OpenCode turn ended');
@@ -182,8 +202,10 @@ export class OpenCode {
       const publicId = this.pending.get(data.requestID);
       if (publicId) { this.pending.delete(data.requestID); this.callbacks.unavailable(publicId); }
     } else if (item.type === 'session.idle' || item.type === 'session.execution.succeeded') {
+      this.busy = false;
       this.callbacks.state(this.sessionId, 'completed', 'OpenCode turn completed');
     } else if (item.type === 'session.execution.failed') {
+      this.busy = false;
       this.callbacks.state(this.sessionId, 'failed', data.error?.message || 'OpenCode turn failed');
     } else if (item.type === 'session.tool.called' || item.type === 'session.step.started') {
       this.callbacks.event(this.sessionId, item.type, data.name || data.tool || 'Working');

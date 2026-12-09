@@ -255,12 +255,13 @@ function mergeApprovalDetail(params, item) {
 }
 class Codex {
   constructor(sid,cwd) {
-    this.sid=sid; this.cwd=cwd; this.next=1; this.pending=new Map(); this.items=new Map();
+    this.sid=sid; this.cwd=cwd; this.next=1; this.pending=new Map(); this.items=new Map(); this.busy=false;
     this.proc=spawn('codex',['app-server'],{cwd,stdio:['pipe','pipe','pipe']});
     readline.createInterface({input:this.proc.stdout}).on('line',line=>this.receive(line));
     this.proc.stderr.on('data',data=>event(sid,'diagnostic',data.toString()));
     this.proc.on('error',err=>{sessions.delete(sid);db.prepare('UPDATE sessions SET heartbeat=NULL WHERE id=?').run(sid);state(sid,'failed',err.message)});
     this.proc.on('exit',(code)=>{
+      this.busy=false;
       for(const [id,p] of live) if(p.client===this)callbacks.unavailable(id);
       for(const p of this.pending.values())p.reject(Error('Codex exited'));
       this.pending.clear();sessions.delete(sid);state(sid,'disconnected',`Codex exited (${code})`);
@@ -293,17 +294,26 @@ class Codex {
       if(!threadId)throw Error('No Codex thread ID');
       db.prepare('UPDATE sessions SET thread_id=? WHERE id=?').run(threadId,this.sid);
       state(this.sid,'working','Thread started');
+      this.busy=true;
       await this.call('turn/start',{threadId,input:[{type:'text',text:prompt}]});
     }catch(error){
+      this.busy=false;
       this.stop();
       throw error;
     }
   }
   async followUp(prompt){
+    if(this.busy)throw Error('Session is busy or unavailable');
     const session=db.prepare('SELECT thread_id,state FROM sessions WHERE id=?').get(this.sid);
-    if(!session?.thread_id || session.state==='working' || session.state==='approval')throw Error('Session is busy or unavailable');
-    state(this.sid,'working','Follow-up submitted');
-    await this.call('turn/start',{threadId:session.thread_id,input:[{type:'text',text:prompt}]});
+    if(!session?.thread_id || session.state==='working' || session.state==='approval' || session.state==='starting')throw Error('Session is busy or unavailable');
+    this.busy=true;
+    try{
+      state(this.sid,'working','Follow-up submitted');
+      await this.call('turn/start',{threadId:session.thread_id,input:[{type:'text',text:prompt}]});
+    }catch(error){
+      this.busy=false;
+      throw error;
+    }
   }
   receive(line){
     let msg;try{msg=JSON.parse(line)}catch{return}
@@ -319,8 +329,8 @@ class Codex {
       insertPendingRequest(id,this.sid,msg.method,JSON.stringify(mergeApprovalDetail(params,item)));
       live.set(id,{client:this,rpcId:msg.id});state(this.sid,'approval','Approval requested');return;
     }
-    if(msg.method==='turn/completed')state(this.sid,'completed','Turn completed');
-    else if(msg.method==='turn/failed')state(this.sid,'failed','Turn failed');
+    if(msg.method==='turn/completed'){this.busy=false;state(this.sid,'completed','Turn completed')}
+    else if(msg.method==='turn/failed'){this.busy=false;state(this.sid,'failed','Turn failed')}
     else if(msg.method==='item/started'){
       const item=msg.params?.item;
       if(item?.id){
