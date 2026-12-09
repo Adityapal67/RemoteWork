@@ -6,182 +6,13 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0a1016">
 <title>AgentBridge</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235eead4'/%3E%3Cpath d='M9 20l5-9 4 6 2-3 3 6' fill='none' stroke='%230a1016' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<style>
-:root{
-  color-scheme:dark;
-  --bg:#0a1016; --surface:#111a22; --surface-2:#16212b; --line:#24323d;
-  --text:#eaf2f6; --muted:#8fa3b0; --faint:#6f838f;
-  --accent:#5eead4; --accent-ink:#04221e; --accent-soft:rgba(94,234,212,.12);
-  --warn:#fbbf24; --warn-soft:rgba(251,191,36,.13);
-  --bad:#fb7185; --bad-soft:rgba(251,113,133,.13);
-  --ok:#34d399; --ok-soft:rgba(52,211,153,.13);
-  --radius:16px; --header-h:58px; --nav-h:64px;
-  --shadow:0 12px 32px rgba(0,0,0,.28);
-}
-[data-theme=light]{
-  color-scheme:light;
-  --bg:#f3f7f9; --surface:#ffffff; --surface-2:#eef3f6; --line:#dbe4ea;
-  --text:#10202b; --muted:#5b7180; --faint:#7d919e;
-  --accent:#0f9d84; --accent-ink:#ffffff; --accent-soft:rgba(15,157,132,.10);
-  --warn:#a16207; --warn-soft:rgba(161,98,7,.10);
-  --bad:#be123c; --bad-soft:rgba(190,18,60,.08);
-  --ok:#047857; --ok-soft:rgba(4,120,87,.09);
-  --shadow:0 10px 26px rgba(16,32,43,.09);
-}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html,body{height:100%}
-body{
-  margin:0;overflow:hidden;background:var(--bg);color:var(--text);
-  font:15.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  background-image:radial-gradient(900px 420px at 50% -180px,var(--accent-soft),transparent 65%);
-}
-button,input,textarea,select{font:inherit;color:inherit}
-button{min-height:40px;border:0;border-radius:11px;padding:0 15px;background:var(--accent);color:var(--accent-ink);font-weight:700;cursor:pointer;transition:transform .08s ease,opacity .15s ease}
-button:active{transform:scale(.98)}
-button:disabled{opacity:.55;cursor:wait}
-button.secondary{background:var(--surface-2);color:var(--text);border:1px solid var(--line)}
-button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
-button.danger{background:var(--bad-soft);color:var(--bad);border:1px solid transparent}
-button.small{min-height:34px;padding:0 12px;font-size:13.5px;border-radius:9px}
-input,textarea,select{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:11px 13px;outline:none}
-input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-textarea{resize:vertical;min-height:84px}
-a{color:var(--accent)}
-small{font-size:12.5px;color:var(--muted)}
-.app{height:100vh;height:100dvh;max-width:780px;margin:0 auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto;border-inline:1px solid transparent}
-@media(min-width:820px){.app{border-inline-color:var(--line);background:color-mix(in srgb,var(--bg) 65%,transparent)}}
-
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px)}
-.brand{display:flex;align-items:center;gap:9px;margin:0;font-size:16.5px;letter-spacing:-.02em}
-.mark{width:22px;height:22px;border-radius:7px;background:linear-gradient(145deg,var(--accent),#38bdf8);box-shadow:0 0 18px var(--accent-soft)}
-.conn{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--muted);white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
-.dot.bad{background:var(--bad);box-shadow:0 0 0 4px var(--bad-soft)}
-
-.main{overflow-y:auto;overscroll-behavior:contain;padding:16px 16px calc(20px + env(safe-area-inset-bottom));scroll-behavior:smooth}
-.view{animation:fade .18s ease}
-@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-
-.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 10px}
-.section-head h2{margin:0;font-size:12.5px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
-.section-head .count{font-size:12.5px;color:var(--faint)}
-.stack{display:grid;gap:10px}
-.section{margin-bottom:26px}
-.section:last-child{margin-bottom:0}
-
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px;box-shadow:var(--shadow)}
-.card + .card{margin-top:10px}
-.card h3{margin:0 0 4px;font-size:15.5px}
-.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.spread{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.path{margin:7px 0 6px;font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
-.card time{font-size:11.5px;color:var(--faint);white-space:nowrap}
-.meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--faint);font-size:12.5px}
-.meta .health{margin-left:0}
-.health.stale{color:var(--bad);font-weight:600}
-
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:750;letter-spacing:.02em;background:var(--surface-2);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
-.chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
-.chip.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.chip.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
-.chip.live{background:var(--accent-soft);color:var(--accent);border-color:transparent}
-.provider{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:750;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
-.provider::before{content:"";width:7px;height:7px;border-radius:3px;background:var(--accent)}
-.provider.opencode::before{background:#a78bfa}
-.provider.claude::before{background:#fb923c}
-.provider.custom::before{background:var(--muted)}
-
-.approval{border-color:color-mix(in srgb,var(--warn) 35%,var(--line))}
-.approval pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:11px 12px;font:12.5px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;max-height:230px;overflow:auto;margin:10px 0}
-.approval .reason{margin:6px 0 0;color:var(--text)}
-.approval .hint{margin:10px 0 0;font-size:12.5px;color:var(--faint)}
-.approval textarea{margin-top:8px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.actions button{flex:1 1 120px}
-.unknown{border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
-.warn-text{color:var(--warn);font-weight:650}
-
-.empty{display:grid;justify-items:center;gap:6px;text-align:center;padding:30px 18px;border:1px dashed var(--line);border-radius:var(--radius);color:var(--muted);background:color-mix(in srgb,var(--surface) 55%,transparent)}
-.empty strong{color:var(--text);font-size:15px}
-.empty span{font-size:13px;max-width:34ch}
-
-.activity{display:grid;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-.activity-item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;background:var(--surface);padding:11px 13px}
-.activity-item .kind{width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--faint)}
-.activity-item[data-kind=state] .kind{background:var(--accent)}
-.activity-item[data-kind=request] .kind,.activity-item[data-kind=decision] .kind{background:var(--warn)}
-.activity-item[data-kind=reconciled] .kind,.activity-item[data-kind=unsupported] .kind{background:var(--bad)}
-.activity-item[data-kind=message] .kind{background:#60a5fa}
-.activity-item .body{font-size:13.5px;overflow-wrap:anywhere}
-.activity-item .body b{display:block;font-size:11.5px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;margin-bottom:1px}
-.activity-item time{font-size:11.5px;color:var(--faint);white-space:nowrap}
-
-.session .state{text-transform:none}
-.session.completed{border-color:color-mix(in srgb,var(--ok) 26%,var(--line))}
-.session.failed,.session.disconnected{opacity:.92}
-.session .draft{display:flex;gap:8px;margin-top:11px;align-items:center}
-.session .draft input{flex:1;min-width:0;height:44px}
-
-.consent{display:flex;align-items:flex-start;gap:9px;color:var(--muted);font-size:13px;margin:14px 0 2px}
-.consent input{width:auto;margin-top:3px;accent-color:var(--accent)}
-
-/* Terminal */
-.view-terminal{height:100%;display:flex;flex-direction:column;gap:10px;overflow:hidden}
-.terminal-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.terminal-bar .row{gap:8px}
-.terminal-pre{flex:1;min-height:0;margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#060b10;color:#cfe3ee;border:1px solid var(--line);border-radius:var(--radius);padding:13px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:inset 0 0 0 1px rgba(255,255,255,.02)}
-[data-theme=light] .terminal-pre{background:#0c151c;color:#d7e6ef}
-.terminal-compose{display:grid;gap:8px;padding-bottom:env(safe-area-inset-bottom)}
-.terminal-compose form{display:flex;gap:8px}
-.terminal-compose input{flex:1;min-width:0}
-.keypad{display:flex;flex-wrap:wrap;gap:7px;padding-bottom:2px}
-.keypad button{flex:1 1 44px;min-width:44px;min-height:38px;padding:0 8px;font-size:13px}
-
-/* Settings */
-.settings h3{font-size:15px;margin:0 0 3px}
-.settings p{margin:6px 0 0;color:var(--muted);font-size:13px}
-.settings .field{display:grid;gap:6px;margin-top:12px}
-.settings .field > span{font-size:12.5px;color:var(--muted)}
-.pair-result{margin-top:10px;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
-.qr{display:block;width:240px;max-width:100%;height:auto;background:#fff;padding:8px;border-radius:12px;margin-top:12px}
-.subscribe{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:10px 14px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-weight:750;text-decoration:none}
-.segmented{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px;margin-top:12px}
-.segmented button{flex:1;min-height:34px;background:transparent;color:var(--muted);border:0;border-radius:8px;font-size:13px;font-weight:650}
-.segmented button.active{background:var(--surface);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
-.devices{display:grid;gap:8px;margin-top:12px}
-.device{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
-.device code{font-size:11.5px;color:var(--faint)}
-.footer{text-align:center;color:var(--faint);font-size:11.5px;padding:6px 0 2px}
-
-/* Bottom navigation */
-.tabbar{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(16px)}
-.tab{position:relative;display:grid;justify-items:center;gap:3px;min-height:50px;padding:5px 2px;background:transparent;color:var(--faint);border:0;border-radius:12px;font-size:10.5px;font-weight:700;letter-spacing:.02em}
-.tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tab.active{color:var(--accent);background:var(--accent-soft)}
-.tab[aria-current=page]{color:var(--accent);background:var(--accent-soft)}
-.badge{position:absolute;top:2px;right:calc(50% - 21px);min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--warn);color:#241a02;font-size:10.5px;font-weight:800;display:grid;place-items:center;line-height:1}
-.badge.bad{background:var(--bad);color:#2b0710}
-
-.toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + 18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;max-width:min(520px,calc(100% - 28px));padding:10px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);box-shadow:var(--shadow);font-size:13.5px;color:var(--text)}
-.toast[data-tone=warn]{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
-.toast[data-tone=bad]{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
-
-dialog{border:1px solid var(--line);border-radius:18px;padding:0;background:var(--surface);color:var(--text);width:min(560px,calc(100% - 24px));max-height:92vh;max-height:92dvh;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.5)}
-dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
-.dialog-body{padding:18px}
-.dialog-body h2{margin:0;font-size:18px}
-.dialog-body .field{display:grid;gap:6px;margin-top:13px}
-.dialog-body .field > span{font-size:12.5px;color:var(--muted)}
-.dialog-actions{display:flex;gap:8px;margin-top:16px}
-.dialog-actions button{flex:1}
-@media(max-width:600px){
-  dialog{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;border-radius:20px 20px 0 0;border-bottom:0}
-  .dialog-body{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
-}
-</style>
+<meta name="description" content="Approve Codex and OpenCode from this laptop or a paired phone. Agents, keys, and files stay on your computer.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AgentBridge">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 <div class="app">
@@ -192,10 +23,17 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
 
   <main class="main" id="main">
     <section class="view" id="view-inbox">
-      <div id="inbox-connect" class="card" hidden>
+      <div id="inbox-connect" class="card onboard" hidden>
         <h3>Connect this browser</h3>
-        <p class="path">Enter the laptop access key or pair this phone in <b>Settings</b>.</p>
-        <div class="actions"><button class="small" id="go-settings">Open settings</button></div>
+        <ol class="steps">
+          <li>On this computer, copy the laptop access key from <code>agentbridge start --show-token</code>.</li>
+          <li>Paste it below. On a phone, skip this and pair with a QR code instead.</li>
+        </ol>
+        <label class="field"><span>Laptop access key</span><input id="inbox-token" type="password" autocomplete="off" placeholder="Paste the laptop access key"></label>
+        <div class="actions">
+          <button id="inbox-connect-btn">Connect</button>
+          <button class="secondary" id="go-settings">Pair a phone</button>
+        </div>
       </div>
       <div class="section">
         <div class="section-head"><h2>Needs your attention</h2><span id="approval-count" class="count"></span></div>
@@ -220,7 +58,14 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
         <div class="row"><span class="provider" id="terminal-agent">Agent CLI</span><span class="chip" id="terminal-status">Checking</span></div>
         <small id="terminal-session"></small>
       </div>
-      <pre class="terminal-pre" id="terminal-view" tabindex="0">Start Codex, Claude Code, OpenCode, or another CLI with the AgentBridge launcher to mirror its interactive terminal here.</pre>
+      <pre class="terminal-pre" id="terminal-view" tabindex="0">No live CLI is mirrored yet.
+
+On the laptop, from your project folder:
+  agentbridge  (keep the dashboard running)
+  npm run cli:mobile -- claude .
+  npm run cli:mobile -- opencode .
+
+Then send text and keys from this tab.</pre>
       <div class="terminal-compose">
         <form id="terminal-form">
           <input id="terminal-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a response to the agent">
@@ -245,10 +90,19 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
     </section>
 
     <section class="view settings" id="view-settings" hidden>
+      <div class="card onboard">
+        <h3>First run</h3>
+        <ol class="steps">
+          <li>Paste the laptop access key on this computer, or generate a pairing QR from the laptop dashboard.</li>
+          <li>Start a Codex or OpenCode task from Sessions.</li>
+          <li>Subscribe to ntfy on your phone so approvals reach you away from the desk.</li>
+        </ol>
+      </div>
       <div class="card">
         <h3>Connection</h3>
         <p>Use the laptop access key on this machine, or pair this phone with a QR code.</p>
-        <label class="field"><span>Laptop access key</span><input id="token" type="password" autocomplete="off" placeholder="Paste the key printed by npm start"></label>
+        <label class="field"><span>Laptop access key</span><input id="token" type="password" autocomplete="off" placeholder="Paste the key from --show-token"></label>
+        <label class="check" id="remember-key-row"><input id="remember-key" type="checkbox"> Remember this key on the laptop</label>
         <div class="actions">
           <button id="connect" class="secondary">Connect</button>
           <button id="forget" class="ghost">Forget key</button>
@@ -258,6 +112,7 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
       <div class="card">
         <h3>Pair this phone</h3>
         <p>Generate a single-use code on the laptop, then scan it here. It expires in five minutes.</p>
+        <p class="warn-text" id="tunnel-warning">A Cloudflare Quick Tunnel URL is public ingress. Pair only devices you own. Prefer Tailscale Serve on a private tailnet.</p>
         <div class="actions"><button id="pair-code" class="secondary">Show pairing QR</button></div>
         <img id="pair-qr" class="qr" alt="Phone pairing QR code" hidden>
         <p id="pair-result" class="pair-result"></p>
@@ -287,7 +142,7 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
         <div id="devices" class="devices"><small>No paired devices loaded.</small></div>
       </div>
 
-      <p class="footer">AgentBridge · agents, credentials, and data stay on the laptop.</p>
+      <p class="footer" id="app-version">AgentBridge · agents, credentials, and data stay on the laptop.</p>
     </section>
   </main>
 
@@ -319,385 +174,6 @@ dialog::backdrop{background:rgba(3,8,12,.62);backdrop-filter:blur(3px)}
   </form>
 </dialog>
 
-<script>
-let token=sessionStorage.getItem('agentbridge-token')||'';
-let cursor=null,streamAbort=null,reconnectDelay=1000,clockSkew=0,beats={},refreshTimer=null;
-let activeTab='inbox',connected=false,seenAuthWarning=false,terminalLoaded=false;
-const $=selector=>document.querySelector(selector);
-const el=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node};
-const div=className=>{const node=document.createElement('div');if(className)node.className=className;return node};
-let toastTimer=null;
-const notice=(message,tone='')=>{const toast=$('#toast');toast.textContent=message;toast.dataset.tone=tone;toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.hidden=true},6000)};
-const button=(label,style,action)=>{const node=el('button',label);if(style)node.className=style;node.onclick=action;return node};
-
-/* ---------- theme ---------- */
-const themeKey='agentbridge-theme';
-function applyTheme(choice){
-  if(!['system','dark','light'].includes(choice))choice='system';
-  localStorage.setItem(themeKey,choice);
-  const resolved=choice==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):choice;
-  document.documentElement.dataset.theme=resolved;
-  const meta=document.querySelector('meta[name=theme-color]');
-  if(meta)meta.content=resolved==='light'?'#f3f7f9':'#0a1016';
-  document.querySelectorAll('[data-theme-choice]').forEach(node=>node.classList.toggle('active',node.dataset.themeChoice===choice));
-}
-document.querySelectorAll('[data-theme-choice]').forEach(node=>node.onclick=()=>applyTheme(node.dataset.themeChoice));
-
-/* ---------- tabs ---------- */
-const tabs=['inbox','sessions','terminal','settings'];
-function showTab(name,{persist=true}={}){
-  if(!tabs.includes(name))name='inbox';
-  activeTab=name;
-  for(const tab of tabs)$(`#view-${tab}`).hidden=tab!==name;
-  document.querySelectorAll('.tab').forEach(node=>{const on=node.dataset.tab===name;node.classList.toggle('active',on);if(on)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current')});
-  if(persist)localStorage.setItem('agentbridge-tab',name);
-  if(name==='terminal'){refreshTerminal();scrollTerminalToBottom()}
-  if(name==='settings')refreshDevices();
-}
-document.querySelectorAll('.tab').forEach(node=>node.onclick=()=>showTab(node.dataset.tab));
-$('#go-settings').onclick=()=>showTab('settings');
-
-/* ---------- api + stream ---------- */
-async function api(path,method='GET',data){const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const response=await fetch(path,{method,headers,body:data===undefined?undefined:JSON.stringify(data)});const value=await response.json().catch(()=>({}));if(!response.ok)throw Error(value.error||`Request failed (${response.status})`);return value}
-function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(refresh,150)}
-function connection(online){$('#connection').textContent=online?'Live':'Reconnecting';document.querySelector('.dot').classList.toggle('bad',!online)}
-function handleFrame(frame){let type='message',data='',id=null;for(const line of frame.split('\n')){if(line.startsWith(':'))continue;if(line.startsWith('event:'))type=line.slice(6).trim();else if(line.startsWith('data:'))data+=line.slice(5).trim();else if(line.startsWith('id:'))id=Number(line.slice(3).trim())}if(type==='change'){if(Number.isInteger(id)){if(cursor!==null&&id<=cursor)return;cursor=id}scheduleRefresh()}else if(type==='reset'){cursor=null;scheduleRefresh()}else if(type==='beat'&&data){try{const beat=JSON.parse(data);for(const sid of beat.sessions||[])beats[sid]=beat.time;if(beat.time)clockSkew=Date.now()-Date.parse(beat.time);updateHeartbeats()}catch{}}}
-async function connectStream(){
-  streamAbort?.abort();
-  const controller=new AbortController();streamAbort=controller;
-  let retry=true;
-  try{
-    const headers={Accept:'text/event-stream'};if(token)headers.Authorization='Bearer '+token;
-    const response=await fetch(`/api/events${cursor===null?'':`?cursor=${encodeURIComponent(cursor)}`}`,{headers,signal:controller.signal});
-    if(response.status===401||response.status===403){
-      retry=false;
-      connection(false);
-      $('#connection').textContent='Disconnected';
-      return;
-    }
-    if(!response.ok||!response.body)throw Error(`Live stream failed (${response.status})`);
-    reconnectDelay=1000;connection(true);
-    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
-    while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);handleFrame(frame)}}
-  }catch{}
-  finally{
-    if(streamAbort!==controller||!retry)return;
-    connection(false);reconnectDelay=Math.min(15000,reconnectDelay*1.7);setTimeout(()=>{if(streamAbort===controller)connectStream()},reconnectDelay);
-  }
-}
-
-/* ---------- rendering ---------- */
-const timeAgo=iso=>{const time=Date.parse(iso||'');if(Number.isNaN(time))return'';const seconds=Math.max(0,Math.round((Date.now()-clockSkew-time)/1000));if(seconds<10)return'just now';if(seconds<60)return`${seconds}s ago`;const minutes=Math.round(seconds/60);if(minutes<60)return`${minutes}m ago`;const hours=Math.round(minutes/60);if(hours<24)return`${hours}h ago`;return new Date(time).toLocaleDateString()};
-const stateChip=state=>{const map={starting:['Starting',''],working:['Working','live'],approval:['Needs approval','warn'],completed:['Completed','ok'],failed:['Failed','bad'],disconnected:['Disconnected','']};const [label,tone]=map[state]||[state,''];return{label,tone}};
-function updateTimes(){document.querySelectorAll('time[data-time]').forEach(node=>{node.textContent=timeAgo(node.dataset.time)})}
-function updateHeartbeats(){
-  document.querySelectorAll('[data-heartbeat]').forEach(node=>{
-    const state=node.dataset.healthState;
-    if(state==='disconnected'){node.textContent='Connection closed';node.classList.add('stale');return}
-    const card=node.closest('[data-session]');
-    const iso=beats[card?.dataset.session]||node.dataset.heartbeat;
-    const time=Date.parse(iso||'');
-    if(!iso||Number.isNaN(time)){node.textContent=state==='failed'?'No recent heartbeat':'Waiting for heartbeat';node.classList.remove('stale');return}
-    const age=Math.max(0,Date.now()-clockSkew-time);
-    node.textContent=age<2500?'Heartbeat just now':`Heartbeat ${Math.round(age/1000)}s ago`;
-    node.classList.toggle('stale',age>25000);
-  });
-}
-function tick(){updateHeartbeats();updateTimes()}
-setInterval(tick,1000);
-
-function formatApprovalBody(details){
-  const command=Array.isArray(details.command)?details.command.join(' '):details.command;
-  const changes=details.changes||details.item?.changes||details.item?.files;
-  const parts=[];
-  if(command)parts.push(String(command));
-  if(Array.isArray(changes)&&changes.length){
-    parts.push(changes.map(change=>{
-      if(typeof change==='string')return change;
-      const path=change.path||change.file||change.filename||change.to||'file';
-      const kind=change.kind||change.type||change.status||'change';
-      const diff=change.diff||change.patch||change.content||change.unifiedDiff||'';
-      return `${kind} ${path}${diff?`\n${diff}`:''}`;
-    }).join('\n\n'));
-  }else if(typeof changes==='string'&&changes)parts.push(changes);
-  const grant=details.grantRoot||details.grant_root;
-  if(grant)parts.push(`Write root: ${grant}`);
-  const complete=Boolean(command||(Array.isArray(changes)&&changes.length)||typeof changes==='string');
-  return {text:parts.length?parts.join('\n\n'):JSON.stringify(details,null,2),complete};
-}
-function renderRequest(request,session){
-  const card=el('article','');card.className='card approval';
-  const question=request.method==='item/tool/requestUserInput';
-  const opencode=request.method==='opencode/permission';
-  const title=question?'Agent question':opencode?'OpenCode permission':request.method.includes('command')?'Command approval':'File change approval';
-  card.dataset.request=request.id;
-  const head=div('spread');
-  const label=el('span',title);label.className='chip warn';head.append(label);
-  const time=el('time','');time.dataset.time=request.time;head.append(time);
-  card.append(head);
-  if(session){
-    const context=div('meta');
-    const provider=el('span',session.provider||'codex');provider.className=`provider ${session.provider||'codex'}`;
-    context.append(provider,el('span',session.cwd||''));
-    card.append(context);
-  }
-  if(request.state==='unknown'){
-    card.classList.add('unknown');
-    card.append(el('h3','Outcome unknown'),el('p','The companion stopped or lost the agent connection while this decision was being sent. Check the agent session before starting another task.'));
-    card.lastChild.className='warn-text';
-    return card;
-  }
-  const details=request.detail||{};
-  if(opencode){
-    card.append(el('p',details.message||`Action: ${details.action||'Permission requested'}`));
-    if(details.resources?.length){const pre=el('pre','');pre.textContent=details.resources.join('\n');card.append(pre)}
-  }else if(question){
-    for(const item of details.questions||[]){
-      card.append(el('p',item.header||item.question||'Agent question'));
-      const field=el('textarea','');field.dataset.answer=item.id;field.placeholder=item.question||'Type your answer';
-      field.value=sessionStorage.getItem(`answer-${request.id}-${item.id}`)||'';
-      field.oninput=()=>sessionStorage.setItem(`answer-${request.id}-${item.id}`,field.value);
-      card.append(field);
-    }
-  }else{
-    if(details.reason)card.append(el('p',details.reason));
-    const body=formatApprovalBody(details);
-    const pre=el('pre','');pre.textContent=body.text;card.append(pre);
-    if(!body.complete){
-      const missing=el('p','The agent did not attach the full command or diff to this request. Inspect the laptop session before approving.');
-      missing.className='warn-text';card.append(missing);
-    }
-    if(details.cwd&&details.cwd!==session?.cwd)card.append(el('small',details.cwd));
-  }
-  card.append(el('p','Review the request before responding.'));
-  card.lastChild.className='hint';
-  const actions=el('div','');actions.className='actions';
-  if(question){
-    actions.append(button('Send answer','',()=>{
-      const answers={};card.querySelectorAll('[data-answer]').forEach(field=>answers[field.dataset.answer]={answers:[field.value]});
-      if(Object.values(answers).some(value=>!value.answers[0].trim()))return notice('Answer each question before sending.','warn');
-      answerRequest(request,'answer',answers);
-    }));
-  }else{
-    for(const choice of ['approve','deny'])actions.append(button(choice==='approve'?'Approve once':'Deny',choice==='deny'?'danger':'',()=>answerRequest(request,choice)));
-  }
-  card.append(actions);
-  return card;
-}
-async function answerRequest(request,decision,answers){
-  const buttons=document.querySelectorAll(`[data-request="${request.id}"] button`);
-  buttons.forEach(node=>node.disabled=true);
-  try{await api(`/api/requests/${request.id}/decision`,'POST',{decision,...(answers?{answers}:{})});notice('Decision sent. Waiting for the agent to continue.','');await refresh()}
-  catch(error){notice(error.message,'bad');buttons.forEach(node=>node.disabled=false)}
-}
-function renderSession(session){
-  const card=el('article','');card.className=`card session ${session.state}`;card.dataset.session=session.id;
-  const state=stateChip(session.state);
-  const head=div('spread');
-  const left=div('row');
-  left.append(el('span',session.provider||'codex'));
-  left.lastChild.className=`provider ${session.provider||'codex'}`;
-  const chip=el('span',state.label);chip.className=`chip ${state.tone}`;left.append(chip);
-  const time=el('time','');time.dataset.time=session.updated;head.append(left,time);
-  card.append(head,el('p',session.cwd));card.lastChild.className='path';
-  const meta=div('meta');
-  const health=el('small','');health.className='health';health.dataset.heartbeat=session.heartbeat||'';health.dataset.healthState=session.state;
-  meta.append(health);
-  if(session.state!=='disconnected'){
-    meta.append(button('Stop','ghost small',async()=>{
-      try{await api(`/api/sessions/${session.id}/stop`,'POST',{});notice('Session stop requested.');await refresh()}
-      catch(error){notice(error.message,'bad')}
-    }));
-  }
-  card.append(meta);
-  if(session.state==='completed'||session.state==='failed'){
-    const draft=document.createElement('input');
-    draft.type='text';draft.placeholder='Send a follow-up';draft.value=sessionStorage.getItem(`draft-${session.id}`)||'';
-    draft.oninput=()=>sessionStorage.setItem(`draft-${session.id}`,draft.value);
-    const send=button('Continue','secondary small',async()=>{
-      if(!draft.value.trim())return;
-      send.disabled=true;
-      try{await api(`/api/sessions/${session.id}/turn`,'POST',{prompt:draft.value});sessionStorage.removeItem(`draft-${session.id}`);notice('Follow-up sent.');await refresh()}
-      catch(error){notice(error.message,'bad');send.disabled=false}
-    });
-    const row=div('draft');row.append(draft,send);card.append(row);
-  }
-  return card;
-}
-function renderEvents(events){
-  const wrap=div('activity');
-  if(!events.length){const empty=div('empty');empty.append(el('strong','No activity yet'),el('span','Session updates and decisions will appear here.'));return empty}
-  for(const item of events){
-    const row=div('activity-item');row.dataset.kind=item.kind;
-    row.append(el('span',''));
-    row.lastChild.className='kind';
-    const body=el('div','');body.className='body';body.append(el('b',(item.kind||'event').replace(/^item\//,'').replace(/[\/_]/g,' ')),document.createTextNode(item.detail));row.append(body);
-    const time=el('time','');time.dataset.time=item.time;row.append(time);
-    wrap.append(row);
-  }
-  return wrap;
-}
-function emptyState(title,detail){const node=div('empty');node.append(el('strong',title),el('span',detail));return node}
-
-async function refresh(){
-  try{
-    const snapshot=await api('/api/snapshot');
-    connected=true;seenAuthWarning=false;$('#inbox-connect').hidden=true;sessionStorage.removeItem('agentbridge-warned');
-    if(typeof snapshot.cursor==='number')cursor=Math.max(cursor??0,snapshot.cursor);
-    if(snapshot.serverTime)clockSkew=Date.now()-Date.parse(snapshot.serverTime);
-    const focus=document.activeElement;
-    const editingRequests=!!focus?.closest('#requests');
-    const editingSessions=!!focus?.closest('#sessions');
-    const pending=snapshot.requests||[];
-    $('#approval-count').textContent=pending.length?`${pending.length} waiting`:'';
-    const badge=$('#tab-inbox-badge');badge.hidden=!pending.length;badge.textContent=pending.length>9?'9+':String(pending.length);badge.classList.toggle('bad',pending.some(request=>request.state==='unknown'));
-    if(!editingRequests){
-      const requests=$('#requests'),sessionById=new Map((snapshot.sessions||[]).map(session=>[session.id,session]));
-      requests.replaceChildren();
-      if(!pending.length)requests.append(emptyState('Nothing to approve','Pending commands, file changes, and questions will show up here.'));
-      for(const item of pending)requests.append(renderRequest(item,sessionById.get(item.session_id)));
-    }
-    if(!editingSessions){
-      const sessions=$('#sessions'),items=snapshot.sessions||[];
-      sessions.replaceChildren();
-      if(!items.length)sessions.append(emptyState('No agent sessions','Start a task with + New task, or launch an interactive CLI from the laptop.'));
-      for(const session of items)sessions.append(renderSession(session));
-    }
-    $('#events').replaceChildren(renderEvents((snapshot.events||[]).slice(-40).reverse()));
-    tick();
-  }catch(error){
-    connected=false;
-    if(/Unauthorized/i.test(error.message)){
-      $('#inbox-connect').hidden=false;
-      if(!token&&!pairingHash&&activeTab!=='settings'&&!seenAuthWarning&&!sessionStorage.getItem('agentbridge-warned')){
-        seenAuthWarning=true;sessionStorage.setItem('agentbridge-warned','1');showTab('settings');
-        notice('This browser is not connected. Enter the laptop key or pair this phone.','warn');
-      }
-    }else notice(error.message,'bad');
-  }
-}
-
-/* ---------- terminal ---------- */
-function scrollTerminalToBottom(){const view=$('#terminal-view');view.scrollTop=view.scrollHeight}
-async function refreshTerminal(){
-  try{
-    const view=await api('/api/terminal');
-    const badge=$('#terminal-status');
-    badge.textContent=view.available?'Live':'Unavailable';
-    badge.className=`chip ${view.available?'live':''}`;
-    $('#terminal-agent').textContent=view.label||'Agent CLI';
-    $('#terminal-agent').className=`provider ${view.agent||'custom'}`;
-    $('#terminal-session').textContent=view.session?`tmux · ${view.session}`:'';
-    if(view.available){
-      const pre=$('#terminal-view');
-      const nearBottom=pre.scrollTop+pre.clientHeight>=pre.scrollHeight-48;
-      const previousTop=pre.scrollTop;
-      pre.textContent=view.text||`(${view.label||'Agent'} is running; no output yet)`;
-      if(!terminalLoaded||nearBottom)scrollTerminalToBottom();
-      else pre.scrollTop=previousTop;
-      terminalLoaded=true;
-    }
-  }catch{
-    const badge=$('#terminal-status');badge.textContent='Connect AgentBridge to view';badge.className='chip';
-  }
-}
-$('#terminal-form').onsubmit=async event=>{
-  event.preventDefault();
-  const input=$('#terminal-input');
-  if(!input.value)return;
-  try{await api('/api/terminal/input','POST',{text:input.value});input.value='';await api('/api/terminal/key','POST',{key:'Enter'});setTimeout(refreshTerminal,250)}
-  catch(error){notice(error.message,'bad')}
-};
-document.querySelectorAll('[data-terminal-key]').forEach(node=>node.onclick=async()=>{
-  try{await api('/api/terminal/key','POST',{key:node.dataset.terminalKey});setTimeout(refreshTerminal,250)}
-  catch(error){notice(error.message,'bad')}
-});
-setInterval(()=>{if(activeTab==='terminal'&&document.visibilityState==='visible')refreshTerminal()},1500);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&activeTab==='terminal')refreshTerminal()});
-
-/* ---------- pairing + notifications + settings ---------- */
-const pairingHash=new URLSearchParams(location.hash.slice(1)).get('pair');
-if(pairingHash)history.replaceState(null,'',location.pathname+location.search);
-async function showNotificationLink(){
-  try{
-    const result=await api('/api/notifications');
-    const link=$('#subscribe-ntfy');link.hidden=!result.subscribeUrl;
-    $('#test-notification').hidden=!result.subscribeUrl;
-    if(result.subscribeUrl)link.href=result.subscribeUrl;
-  }catch{$('#subscribe-ntfy').hidden=true;$('#test-notification').hidden=true}
-}
-$('#test-notification').onclick=async()=>{
-  const node=$('#test-notification');node.disabled=true;
-  try{await api('/api/notifications/test','POST',{});notice('ntfy accepted the test alert. Check your phone.')}
-  catch(error){notice(error.message,'bad')}
-  finally{node.disabled=false}
-};
-async function refreshDevices(){
-  if(!connected){$('#devices').replaceChildren(el('small','Connect to load paired devices.'));return}
-  try{
-    const devices=await api('/api/devices');
-    const wrap=$('#devices');wrap.replaceChildren();
-    if(!devices.length){wrap.append(el('small','No paired devices yet.'));return}
-    for(const device of devices){
-      const row=div('device');
-      const info=el('div','');
-      info.append(el('div',device.revoked?'Revoked':'Active'),el('code',''));info.lastChild.textContent=`${device.id.slice(0,8)} · ${new Date(device.created).toLocaleDateString()}`;
-      row.append(info);
-      if(!device.revoked&&token)row.append(button('Revoke','danger small',async()=>{
-        try{await api(`/api/devices/${device.id}/revoke`,'POST',{});notice('Device revoked.');refreshDevices()}
-        catch(error){notice(error.message,'bad')}
-      }));
-      wrap.append(row);
-    }
-  }catch{ $('#devices').replaceChildren(el('small','Paired devices require an authenticated connection.')) }
-}
-async function pairFromLink(){
-  if(!pairingHash)return;
-  try{
-    await api('/api/pair','POST',{code:pairingHash});
-    cursor=null;connectStream();await refresh();await showNotificationLink();
-    showTab('inbox');notice('This phone is paired. Enable notifications in Settings if you use ntfy.')
-  }catch(error){notice(`Pairing failed: ${error.message}. Ask the laptop for a fresh QR code.`,'bad')}
-}
-$('#token').value=token;
-function updatePairingVisibility(){$('#pair-code').hidden=!token}
-updatePairingVisibility();
-$('#connect').onclick=()=>{
-  token=$('#token').value.trim();sessionStorage.setItem('agentbridge-token',token);sessionStorage.removeItem('agentbridge-warned');
-  updatePairingVisibility();cursor=null;connectStream();refresh();
-};
-$('#forget').onclick=()=>{sessionStorage.removeItem('agentbridge-token');token='';$('#token').value='';updatePairingVisibility();notice('Key removed from this browser.')};
-$('#pair-code').onclick=async()=>{
-  try{
-    const result=await api('/api/pairing-code','POST',{});
-    const qr=$('#pair-qr');qr.hidden=!result.qr;if(result.qr)qr.src=result.qr;
-    $('#pair-result').textContent=result.qr?`Scan this with your phone camera within 5 minutes. The code can pair one browser. Manual code: ${result.code}`:`Phone URL unavailable. Start with npm run remote or configure Tailscale Serve. Manual code: ${result.code}`;
-  }catch(error){notice(error.message,'bad')}
-};
-$('#pair').onclick=async()=>{
-  try{await api('/api/pair','POST',{code:$('#code').value.trim()});cursor=null;connectStream();await refresh();await showNotificationLink();notice('This browser is paired.')}
-  catch(error){notice(error.message,'bad')}
-};
-$('#new-session').onclick=()=>$('#task-dialog').showModal();
-document.querySelectorAll('[data-close]').forEach(node=>node.onclick=()=>$('#task-dialog').close());
-$('#task-form').onsubmit=async event=>{
-  event.preventDefault();
-  const start=$('#start');start.disabled=true;
-  try{
-    await api('/api/sessions','POST',{provider:$('#provider').value,cwd:$('#cwd').value,prompt:$('#prompt').value});
-    $('#task-dialog').close();$('#prompt').value='';notice('Task started.');showTab('sessions');await refresh();
-  }catch(error){notice(error.message,'bad')}
-  finally{start.disabled=false}
-};
-
-/* ---------- boot ---------- */
-applyTheme(localStorage.getItem(themeKey)||'system');
-matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if((localStorage.getItem(themeKey)||'system')==='system')applyTheme('system')});
-showTab(localStorage.getItem('agentbridge-tab')||'inbox',{persist:false});
-if(pairingHash)pairFromLink();
-else{refresh();showNotificationLink()}
-connectStream();
-setInterval(refresh,30000);
-</script>
+<script src="/ui.js"></script>
 </body>
 </html>

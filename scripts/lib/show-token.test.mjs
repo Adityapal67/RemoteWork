@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { shouldPrintLocalToken, startupBanner } from '../../src/lib/show-token.js';
+
+assert.equal(shouldPrintLocalToken({ customized: true, showFlag: true, env: {} }), false);
+assert.equal(shouldPrintLocalToken({ customized: false, showFlag: true, env: {} }), true);
+assert.equal(shouldPrintLocalToken({ customized: false, showFlag: false, env: { AGENTBRIDGE_SHOW_TOKEN: '1' } }), true);
+assert.equal(shouldPrintLocalToken({ customized: false, showFlag: false, env: {} }), false);
+const hidden = startupBanner({ url: 'http://127.0.0.1:4317', token: 'secret', customized: false, showToken: false, version: '0.4.0' });
+assert.doesNotMatch(hidden, /secret/);
+assert.match(hidden, /--show-token/);
+assert.match(hidden, /AgentBridge 0\.4\.0/);
+assert.match(hidden, /Dashboard {2}http:\/\/127\.0\.0\.1:4317/);
+assert.match(hidden, /agentbridge remote/);
+const shown = startupBanner({ url: 'http://127.0.0.1:4317', token: 'secret', customized: false, showToken: true });
+assert.match(shown, /secret/);
+assert.match(shown, /Keep this key private/);
+const custom = startupBanner({ url: 'http://127.0.0.1:4317', token: 'secret', customized: true, showToken: true });
+assert.doesNotMatch(custom, /secret/);
+assert.match(custom, /Local key {2}configured/);
+console.log('show-token.test.mjs ok');
