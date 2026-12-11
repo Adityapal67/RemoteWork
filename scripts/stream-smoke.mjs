@@ -105,6 +105,7 @@ try {
     request.run('r1', 's1', 'item/commandExecution/requestApproval', '{"command":"echo hi"}', 'pending', now);
     request.run('r2', 's1', 'item/commandExecution/requestApproval', '{"command":"echo bye"}', 'unknown', now);
     request.run('r3', 's1', 'item/commandExecution/requestApproval', '{"command":"echo maybe"}', 'dispatching', now);
+    request.run('r-bad', 's1', 'item/commandExecution/requestApproval', 'not-json', 'pending', now);
     db.prepare('INSERT INTO outbox(id,request_id,next_try) VALUES (?,?,?)').run('o1', 'r1', 0);
     db.close();
   }
@@ -123,6 +124,9 @@ try {
   assert.ok(snapshot.requests.some(request => request.id === 'r1'), 'pending request in snapshot');
   assert.ok(snapshot.requests.some(request => request.id === 'r2' && request.state === 'unknown'), 'unknown request stays visible');
   assert.ok(!snapshot.requests.some(request => request.id === 'r3'), 'in-flight request hidden before reconciliation');
+  const bad = snapshot.requests.find(request => request.id === 'r-bad');
+  assert.ok(bad, 'corrupt request detail does not fail snapshot');
+  assert.equal(bad.detail?.raw, 'not-json');
 
   const live = readFrames('/api/events?cursor=3', token, { maxFrames: 1, timeout: 4000 });
   await delay(150);

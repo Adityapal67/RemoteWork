@@ -1,1 +1,56 @@
-{"name":"agentbridge","version":"0.4.0","type":"module","scripts":{"start":"node src/server.js","remote":"node src/remote.js","setup":"node src/cli.js setup","doctor":"node src/cli.js doctor","setup:cloudflared":"node scripts/install-cloudflared.mjs","codex:mobile":"node src/cli-terminal.js --agent codex","cli:mobile":"node src/cli-terminal.js","smoke:pairing":"node scripts/pairing-smoke.mjs","smoke:stream":"node scripts/stream-smoke.mjs","smoke:terminal":"node scripts/terminal-smoke.mjs"},"engines":{"node":">=22.13"},"dependencies":{"cross-spawn":"^7.0.6","qrcode":"^1.5.4"}}
+{
+  "name": "agentbridge",
+  "version": "0.4.0",
+  "type": "module",
+  "description": "Approve Codex and OpenCode from a laptop or paired phone. Agents, keys, and files stay on your computer.",
+  "license": "MIT",
+  "bin": {
+    "agentbridge": "src/cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Adityapal67/RemoteWork.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Adityapal67/RemoteWork/issues"
+  },
+  "homepage": "https://github.com/Adityapal67/RemoteWork#readme",
+  "keywords": [
+    "codex",
+    "opencode",
+    "tmux",
+    "ntfy",
+    "agentbridge",
+    "dashboard"
+  ],
+  "files": [
+    "src",
+    "scripts",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "start": "node src/server.js",
+    "remote": "node src/remote.js",
+    "setup": "node src/cli.js setup",
+    "doctor": "node src/cli.js doctor",
+    "setup:cloudflared": "node scripts/install-cloudflared.mjs",
+    "codex:mobile": "node src/cli-terminal.js --agent codex",
+    "cli:mobile": "node src/cli-terminal.js",
+    "smoke:pairing": "node scripts/pairing-smoke.mjs",
+    "smoke:stream": "node scripts/stream-smoke.mjs",
+    "smoke:terminal": "node scripts/terminal-smoke.mjs",
+    "test:unit": "node scripts/run-unit.mjs",
+    "test": "node scripts/run-unit.mjs && node scripts/pairing-smoke.mjs && node scripts/stream-smoke.mjs && node scripts/terminal-smoke.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "cross-spawn": "^7.0.6",
+    "qrcode": "^1.5.4"
+  }
+}

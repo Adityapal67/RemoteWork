@@ -1,12 +1,13 @@
 import { spawn } from 'cross-spawn';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { cloudflaredHint, findCloudflared } from './platform.js';
+import { DEFAULT_PORT, TUNNEL_TIMEOUT_MS } from './lib/constants.js';
+import { extractTryCloudflareUrl } from './lib/public-url.js';
+import { readJsonFileIfExists, writeJsonFile } from './lib/json-file.js';
+import { defaultStateDir, ensureStateDir, statePaths } from './lib/state-dir.js';
 
-const stateDir = process.env.AGENTBRIDGE_STATE_DIR || join(homedir(), '.agentbridge');
-const port = Number(process.env.AGENTBRIDGE_PORT || 4317);
+const stateDir = defaultStateDir();
+const port = Number(process.env.AGENTBRIDGE_PORT || DEFAULT_PORT);
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 const cloudflared = findCloudflared(projectRoot);
 const serverPath = fileURLToPath(new URL('./server.js', import.meta.url));
@@ -27,26 +28,28 @@ const timeout = setTimeout(() => {
   if (!started) {
     console.error('Cloudflare did not provide a tunnel URL within 45 seconds.');
     tunnel.kill('SIGTERM');
+    server?.kill('SIGTERM');
     process.exitCode = 1;
+    setTimeout(() => process.exit(1), 2000).unref();
   }
-}, 45000);
+}, TUNNEL_TIMEOUT_MS);
 
 function onOutput(chunk) {
   logBuffer = (logBuffer + chunk.toString()).slice(-5000);
   if (started) return;
-  const match = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(logBuffer);
-  if (!match) return;
+  const publicUrl = extractTryCloudflareUrl(logBuffer);
+  if (!publicUrl) return;
   started = true;
   clearTimeout(timeout);
-  const publicUrl = match[0];
-  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
-  const configPath = join(stateDir, 'config.json');
-  let config = {};
-  try { if (existsSync(configPath)) config = JSON.parse(readFileSync(configPath, 'utf8')); } catch { config = {}; }
+  ensureStateDir(stateDir);
+  const configPath = statePaths(stateDir).config;
+  const config = readJsonFileIfExists(configPath, {});
   config.publicUrl = publicUrl;
-  writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+  writeJsonFile(configPath, config);
   console.log(`Phone address: ${publicUrl}`);
-  console.log('Keep this terminal open. Open the address on your phone and pair it using a code from the laptop dashboard.');
+  console.log('Keep this terminal open.');
+  console.log('On the laptop dashboard: Settings → Show pairing QR, then scan it with this phone.');
+  console.log('The tunnel URL changes when you restart. Generate a new QR to pair again.');
   server = spawn(process.execPath, [serverPath], {
     stdio: 'inherit', env: { ...process.env, AGENTBRIDGE_PUBLIC_URL: publicUrl, AGENTBRIDGE_PORT: String(port) }
   });

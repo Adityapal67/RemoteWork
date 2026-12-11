@@ -49,8 +49,20 @@ try{
     await delay(100);
   }
   assert.ok(ready,'Server did not start');
+  const health=await fetch(`${local}/api/health`);
+  assert.equal(health.status,200);
+  const about=await health.json();
+  assert.equal(about.ok,true);
+  assert.equal(about.name,'agentbridge');
+  assert.match(String(about.version),/^\d+\.\d+\.\d+$/);
+  const home=await fetch(local);
+  const page=await home.text();
+  assert.match(page,/Connect this browser/);
+  assert.match(page,/inbox-token/);
   const token=readFileSync(join(dir,'token'),'utf8').trim();
   const localHeaders={Authorization:`Bearer ${token}`,Origin:local};
+  const proxied=await fetch(`${local}/api/snapshot`,{headers:{Authorization:`Bearer ${token}`,'CF-Connecting-IP':'203.0.113.8'}});
+  assert.equal(proxied.status,401,'loopback plus proxy headers is not local access');
   const pairing=await fetch(`${local}/api/pairing-code`,{method:'POST',headers:localHeaders});
   assert.equal(pairing.status,200);
   const data=await pairing.json();
@@ -69,6 +81,18 @@ try{
   assert.match(cookie,/HttpOnly/);
   assert.match(cookie,/SameSite=Strict/);
   assert.match(cookie,/Secure/);
+  assert.match(cookie,/__Secure-agentbridge=/);
+  assert.match(cookie,/Max-Age=604800/);
+  const css=await fetch(`${local}/ui.css`);
+  assert.equal(css.status,200);
+  assert.match(css.headers.get('content-type')||'',/text\/css/);
+  assert.match(css.headers.get('cache-control')||'',/max-age=3600/);
+  const manifest=await fetch(`${local}/manifest.webmanifest`);
+  assert.equal(manifest.status,200);
+  const js=await fetch(`${local}/ui.js`);
+  assert.equal(js.status,200);
+  const csp=css.headers.get('content-security-policy')||'';
+  assert.doesNotMatch(csp,/unsafe-inline/);
   const sessionCookie=cookie.split(';')[0];
   const snapshot=await remote('/api/snapshot','GET',undefined,sessionCookie);
   assert.equal(snapshot.status,200);
@@ -79,6 +103,14 @@ try{
     limited=await remote('/api/pair','POST',{code:'deadbeefdeadbeefdeadbeef'});
   }
   assert.equal(limited.status,429,'pairing attempts are rate limited');
+  const distinct=await new Promise((resolve,reject)=>{
+    const payload=JSON.stringify({code:'deadbeefdeadbeefdeadbeef'});
+    const req=request({hostname:'127.0.0.1',port,path:'/api/pair',method:'POST',headers:{Host:'phone.example',Origin:'https://phone.example','Content-Type':'application/json','Content-Length':Buffer.byteLength(payload),'CF-Connecting-IP':'198.51.100.10'}},res=>{
+      let raw='';res.on('data',chunk=>{raw+=chunk});res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(raw)}));
+    });
+    req.on('error',reject);req.end(payload);
+  });
+  assert.equal(distinct.status,403,'rate limit is per client IP');
   const notifications=await remote('/api/notifications','GET',undefined,sessionCookie);
   assert.equal(notifications.status,200);
   assert.equal(notifications.body.subscribeUrl,`ntfy://ntfy.sh/${topic}?display=AgentBridge`);
